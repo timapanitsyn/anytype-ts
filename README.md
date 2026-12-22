@@ -27,6 +27,10 @@ These screenshots show a **concept** with sample tasks. Calendar Week is still i
 | --- | --- |
 | ![Calendar Week concept](docs/features/calendar-week-preview/week.png) | ![Grouped Calendar Week concept](docs/features/calendar-week-preview/week-grouped-color-status.png) |
 
+## Fork maintenance
+
+See the [public release notes](https://github.com/timapanitsyn/anytype-ts/releases) for changes and verification.
+
 ## Data safety
 
 This fork is provided as is. Use it at your own risk and back up your data before testing. To the extent permitted by applicable law, the fork maintainer accepts no liability for data loss or corruption resulting from its use.
