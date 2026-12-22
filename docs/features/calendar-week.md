@@ -99,3 +99,26 @@ Open [calendar-week-preview/index.html](calendar-week-preview/index.html) in a b
 - Source-only patch `patches/windows-v0.58.0-calendar-week-v1.patch`, SHA-256 `D5FB9756EDB039DC9FEAA47E52DEA25D478F2834E49AA644C6C9859970C0D04C`, verified by forward application against an official source archive and reverse check against the implemented source.
 - The package reports version 0.58.0. Packaged main.js, style.css and en-US localization match the fresh client build. Heart, MCP forwarder and native messaging host SHA-256 values match the official base. The executable's isolated `ELECTRON_RUN_AS_NODE=1 --version` returned v24.22.3 and exit code 0. The installed app and its profile were not launched or modified. A full live-account GUI and actual Heart latency verification remain open.
 - This package is built directly from the independent calendar feature branch. The Discussions feature and its earlier installer are separately preserved. An integration branch can subsequently combine the independent source commits.
+
+## Calendar Week v1.1 — active filter hang repair
+
+The first installed v1 package froze during Layout → Display → Week on an actual query with a custom date property, Last modified date sort and active status/assignee filters. The installed renderer bundle hash matched the v1 build. The read-only process sample showed one renderer continuously using approximately a full CPU core while Heart CPU time was unchanged over the sample.
+
+Root cause: `Dataview.filterMapper` mutates its argument during normalization. Weekly `CalendarItem` and `GroupedWeek` called it during observer rendering with the shared observable view filters. Each array assignment and nested-filter assignment could invalidate sibling cells, continually retriggering rendering. The reduced seven-reaction test against the native mapper and Filter class reached a 700-iteration cap with 1,400 writes and seven invalidations pending. With detached filters it completed in seven iterations, zero writes and zero pending invalidations.
+
+Source fix `4d6e35b` prepares detached filter and sort objects for the native mappers in both calendar query paths. This retains the native filter values, date conversion, templates, nested conditions, sorting, source and collection behavior without updating the shared view from render. It also avoids enumerating grouping/color relation lists when no property is selected, and memoizes the constant 0–3000 year list.
+
+Verification with the corrected production sources and real `Model.Filter`, `Model.Sort` and `Dataview.filterMapper` in an isolated synthetic Chrome fixture:
+
+- Month → Week with active observable status and nested assignee filters and a date sort. Zero filter writes; seven active day queries. Reopen persisted Week on cold load with the filters already present: seven active queries and zero filter writes.
+- Grouped Week with 10,000 synthetic objects: one active weekly subscription at a 500-record initial limit, 24 rendered cards. Expansion through 1,000 and 1,500 to the hard 2,000-record cap still uses one subscription and rendered 48 cards (four lanes in this fixture). Observed initial render/readback from test update was 342 ms, including fixture processing and browser automation overhead. This is not a Heart IPC or real workspace benchmark.
+- Changing visible properties while grouping and coloring remain enabled causes no new subscription; color still responds to the selected property. Native date metrics remain 16 px type, 24 px line and badge height, 12 px radius. Existing drag, read-only, scope and cleanup checks also passed. All 18 fixture assertions and 12 focused feature tests passed, including the native observable-filter regression and New York timezone cases. TypeScript check passed.
+
+The v1 package is superseded by v1.1. The source fix is confined to the Desktop calendar branch.
+
+The full v1.1 test run had 2695 passing, 104 failing, and 60 skipped; the 104 test names exactly match v1. The integrated Biome and ESLint checks passed. Vite build 2m 5s; Electron Builder/NSIS exit 0.
+
+- Installer `Anytype-CalendarWeek-v1.1-0.58.0-x64.exe`, 269,910,706 bytes, SHA-256 `CF1770D6ED776D5AED64FD158C09091CB52B16B2CC40E6960AFBD60D398E8015`. SHA-512 matches `latest.yml`.
+- Source-only patch `windows-v0.58.0-calendar-week-v1.1.patch`, 73,329 bytes, SHA-256 `D4A09342977CB0751949282F38C9C311A95A98016E081E0AB82B47B7C2D7433D`. Forward and reverse patch checks passed.
+- Packaged JS, CSS and English localization match the fresh build. Heart, MCP forwarder and native messaging host hashes match official base. The Electron --version isolated runtime check returned v24.22.3, exit 0. Actual repaired GUI on the user's live workspace is still to be confirmed after installing v1.1. No installation or forced app exit was performed.
+- Local evidence: `_buildtools/calendar-v1.1-performance-results.json`, test/build logs `windows-calendar/.build-tools/calendar-v1.1-*.log`.
