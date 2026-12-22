@@ -15,14 +15,6 @@ Open **Discussions** from the top toolbar to browse comments and chat messages a
 - Reply inline and mark messages as read or unread. The feed keeps your scroll position and open reply editor as new messages arrive.
 - Scroll through long histories in a virtualized feed that loads older messages as you browse.
 
-### Screenshots
-
-Windows Discussions shown in Storybook with sample data.
-
-| Inbox | Inbox filter |
-| --- | --- |
-| ![Discussions Inbox with grouped messages](docs/discussions/inbox.png) | ![Inbox filter with Unread and All messages options](docs/discussions/inbox-filter.png) |
-
 ## License
 
 Anytype Desktop is made available by Any Association under the [Any Source Available License 1.0](LICENSE.md). This personal build is distributed under those terms for non-commercial use.
