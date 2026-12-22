@@ -101,7 +101,10 @@ const DragLayer = forwardRef((_, ref: any) => {
 					break;
 				};
 
-				const first = containerEl ? U.Dom.select(`#record-${U.Common.esc(ids[0])}`, containerEl) : null;
+				// Weekly calendar records can appear in several group lanes. The sender supplies the precise appearance.
+				const findRecord = (id: string) => componentNode.matches?.('.record') && componentNode.dataset?.id == id ? componentNode :
+					(containerEl ? U.Dom.select(`#record-${U.Common.esc(id)}`, containerEl) : null);
+				const first = findRecord(ids[0]);
 				const viewContentEl = first?.closest('.viewContent');
 				const cn = viewContentEl?.getAttribute('class') ?? '';
 				const blockDiv = document.createElement('div');
@@ -117,7 +120,7 @@ const DragLayer = forwardRef((_, ref: any) => {
 				wrap.appendChild(blockDiv);
 
 				ids.forEach((id: string, idx: number) => {
-					const el = containerEl ? U.Dom.select(`#record-${U.Common.esc(id)}`, containerEl) : null;
+					const el = findRecord(id);
 					if (el) {
 						const clone = el.cloneNode(true) as HTMLElement;
 						U.Dom.addClass(clone, 'record');

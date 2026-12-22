@@ -70,7 +70,7 @@ const MenuCalendarDay = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	};
 
 	const Item = (item) => {
-		const canEdit = !item.isReadonly && S.Block.isAllowed(item.restrictions, [ I.RestrictionObject.Details ]);
+		const canEdit = (!data.week || !readonly) && !item.isReadonly && S.Block.isAllowed(item.restrictions, [ I.RestrictionObject.Details ]);
 
 		let icon = null;
 		if (item.icon) {
@@ -104,13 +104,22 @@ const MenuCalendarDay = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
 	useEffect(() => {
 		rebind();
+		let active = true;
 
 		if (load) {
-			load(subId, J.Constant.limit.menuRecords);
+			if (data.week) {
+				load(subId, J.Constant.limit.menuRecords, () => {
+					if (!active) U.Subscription.destroyList([ subId ], true);
+				});
+			} else {
+				load(subId, J.Constant.limit.menuRecords);
+			};
 		};
 
 		return () => {
+			active = false;
 			unbind();
+			if (data.week) U.Subscription.destroyList([ subId ], true);
 		};
 	}, []);
 

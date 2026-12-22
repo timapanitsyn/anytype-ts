@@ -1,4 +1,5 @@
 import defaultData from 'json/text.json';
+import calendarWeekRu from 'json/calendarWeek.ru-RU.json';
 
 type TranslationData = Record<string, string>;
 
@@ -23,5 +24,6 @@ export const translate = (key: string, force?: string): string => {
 		};
 	};
 
-	return data[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
+	const localData: TranslationData = lang == 'ru-RU' ? calendarWeekRu : {};
+	return localData[key] || data[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
 };

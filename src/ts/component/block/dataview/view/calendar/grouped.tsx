@@ -1,0 +1,229 @@
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import { Cell, DropTarget, Icon, IconObject, ObjectName } from 'Component';
+import * as I from 'Interface';
+import WeekCard from './weekCard';
+import { canWrite, dayKey, dropTimestamp, moveGroupValues, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget, WEEK_LIMIT, WEEK_MAX } from './week';
+
+type CalendarDates = ReturnType<typeof U.Date.getCalendarMonth>;
+
+interface Props extends I.ViewComponent {
+	dates: CalendarDates;
+	weekInstanceId?: string;
+	groupRelationKey: string;
+	colorRelationKey: string;
+	onCreate: (details: any) => void;
+};
+
+interface Lane {
+	value: string;
+	days: Map<string, any[]>;
+};
+
+const LANE_LIMIT = 40;
+const CELL_INCREMENT = 20;
+let subscriptionSequence = 0;
+
+const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
+	const { dates, groupRelationKey, colorRelationKey, rootId, block, readonly, getView, getTarget, getSearchIds, isCollection, isAllowedObject, onCreate } = props;
+	const view = getView();
+	const dateKey = view.groupRelationKey;
+	const relation = S.Record.getRelationByKey(groupRelationKey);
+	const dateRelation = S.Record.getRelationByKey(dateKey);
+	const scope = weekScope(props, groupRelationKey, props.weekInstanceId);
+	const keys = weekKeys(props, groupRelationKey, colorRelationKey);
+	const canDrag = !readonly && dateRelation && !dateRelation.isReadonlyValue;
+	const canGroup = !readonly && relation && !relation.isReadonlyValue;
+	const first = dates[0];
+	const last = dates[dates.length - 1];
+	const target = getTarget();
+	const searchIds = getSearchIds();
+	const [ requestLimit, setRequestLimit ] = useState(WEEK_LIMIT);
+	const [ laneLimit, setLaneLimit ] = useState(LANE_LIMIT);
+	const [ expanded, setExpanded ] = useState<Record<string, number>>({});
+	const [ refresh, setRefresh ] = useState(0);
+	const [ result, setResult ] = useState<{ id: string; ok: boolean; totalKnown: boolean }>(null);
+	const [, forceUpdate] = useState(0);
+	const preview = previewLimit(props);
+
+	const filters: I.Filter[] = [
+		{ relationKey: 'resolvedLayout', condition: I.FilterCondition.NotIn, value: U.Object.excludeFromSet() },
+		...Dataview.getActiveFilters(view),
+	];
+	if (dateRelation && first && last) {
+		filters.push({ relationKey: dateKey, condition: I.FilterCondition.GreaterOrEqual, value: U.Date.timestamp(first.y, first.m, first.d, 0, 0, 0), quickOption: I.FilterQuickOption.ExactDate, format: dateRelation.format });
+		filters.push({ relationKey: dateKey, condition: I.FilterCondition.LessOrEqual, value: U.Date.timestamp(last.y, last.m, last.d, 23, 59, 59), quickOption: I.FilterQuickOption.ExactDate, format: dateRelation.format });
+	};
+	if (searchIds) {
+		filters.push({ relationKey: 'id', condition: I.FilterCondition.In, value: searchIds });
+	};
+	const query = {
+		spaceId: S.Common.space,
+		limit: requestLimit,
+		filters: filters.map(it => Dataview.filterMapper(it, { rootId })),
+		sorts: Dataview.getFilteredSorts(view.sorts).map(it => Dataview.sortMapper(it)),
+		keys,
+		sources: target.setOf || [],
+		collectionId: isCollection ? target.id : '',
+	};
+	const signature = JSON.stringify([ scope, query, refresh ]);
+	// Use a fresh subscription identity for every changed query: a late response from a previous week cannot overwrite it.
+	const subId = useMemo(() => [ props.getSubId(), 'calendarWeek', ++subscriptionSequence ].join('-'), [ signature ]);
+
+	useEffect(() => {
+		if (!relation || !dateRelation || !first || !last) return;
+		let active = true;
+		U.Subscription.subscribe({ ...query, subId }, message => {
+			if (active) {
+				setResult({ id: subId, ok: !message.error?.code, totalKnown: !!message.counters });
+			} else {
+				U.Subscription.destroyList([ subId ], true);
+			};
+		});
+		return () => {
+			active = false;
+			U.Subscription.destroyList([ subId ], true);
+		};
+	}, [ subId ]);
+
+	useImperativeHandle(ref, () => ({ load: () => forceUpdate(v => v + 1) }));
+
+	const records = S.Record.getRecords(subId, keys);
+	const { total } = S.Record.getMeta(subId, '');
+	const ready = result?.id == subId && result.ok;
+	const complete = ready && result.totalKnown && records.length >= total;
+	const error = result?.id == subId && !result.ok;
+	const validDays = new Set(dates.map(dayKey));
+	const groups = new Map<string, Lane>();
+	const getLane = (value: string) => {
+		if (!groups.has(value)) groups.set(value, { value, days: new Map() });
+		return groups.get(value);
+	};
+	if (relation && [ I.RelationType.Select, I.RelationType.MultiSelect ].includes(relation.format)) {
+		const optionIds = S.Record.getRecordIds(U.Subscription.spaceSubId(J.Constant.subId.option), '');
+		Relation.getOptions(optionIds).filter(it => it.relationKey == groupRelationKey && !it.isArchived && !it.isDeleted).forEach(it => getLane(it.id));
+	};
+	const participants = groupRelationKey == 'assignee' ? U.Space.getParticipantsList([ I.ParticipantStatus.Active ]) : [];
+	participants.forEach(it => getLane(it.id));
+	const getGroupObject = (value: string) => relation?.format == I.RelationType.Object ?
+		(participants.find(it => it.id == value) || S.Detail.get(subId, value)) : S.Record.getOption(value);
+	const isResolvedGroup = (value: string) => {
+		const object = value && getGroupObject(value);
+		return !value || (object && !object._empty_ && !object.isDeleted && !object.isArchived);
+	};
+	for (const record of records) {
+		const timestamp = record[dateKey];
+		if (!timestamp) continue;
+		const key = U.Date.date('Y-n-j', timestamp);
+		if (!validDays.has(key)) continue;
+		const values = Relation.getArrayValue(record[groupRelationKey]);
+		for (const value of (values.length ? values : [ '' ])) {
+			const lane = getLane(value);
+			if (!lane.days.has(key)) lane.days.set(key, []);
+			lane.days.get(key).push(record);
+		};
+	};
+	// Leave the empty-value target available even when no object is unassigned yet.
+	getLane('');
+	const lanes = Array.from(groups.values()).sort((a, b) => Number(!a.value) - Number(!b.value));
+	const visibleLanes = lanes.slice(0, laneLimit);
+	if (!visibleLanes.some(it => !it.value)) {
+		visibleLanes.push(groups.get(''));
+	};
+
+	const onDragStart = (e: any, record: any, node: HTMLElement, day: CalendarDates[number], lane: Lane) => {
+		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, [ record.id ], {
+			getNode: () => node,
+			onRecordDrop: (targetId: string, ids: string[], position: I.BlockPosition) => {
+				const destination = parseWeekTarget(scope, targetId);
+				if (!destination || !validDays.has(dayKey(destination.day)) || !ids.includes(record.id) || !groups.has(destination.lane)) return;
+				const current = S.Detail.get(subId, record.id, keys);
+				if (!canWrite(readonly, dateRelation, current)) return;
+				const sameDay = dayKey(destination.day) == dayKey(day);
+				const sameGroup = destination.lane == lane.value;
+				const values = Relation.getArrayValue(current[groupRelationKey]);
+				const details = [];
+				if (!sameGroup) {
+					if (!canWrite(readonly, relation, current) || !isResolvedGroup(destination.lane) || (lane.value && !values.includes(lane.value))) return;
+					const single = relation.format == I.RelationType.Select || relation.maxCount == 1;
+					const value = moveGroupValues(values, lane.value, destination.lane, single, relation.maxCount);
+					if (!value) return;
+					details.push({ key: groupRelationKey, value });
+				};
+				// A lane change on the same day preserves the existing date, including its time.
+				if (!sameDay || (sameGroup && destination.record && destination.record != current.id)) {
+					const record = destination.record ? S.Detail.get(subId, destination.record, [ dateKey ]) : null;
+					if (record?._empty_) return;
+					details.push({ key: dateKey, value: dropTimestamp(destination.day, record?.[dateKey], position) });
+				};
+				if (details.length) C.ObjectListSetDetails([ current.id ], details);
+			},
+		});
+	};
+
+	const onAdd = (e: any, day: CalendarDates[number], lane: Lane) => {
+		e?.stopPropagation();
+		if (!canCreate(day, lane)) return;
+		const details: Record<string, number | string[]> = {};
+		if (!dateRelation.isReadonlyValue) details[dateKey] = U.Date.timestamp(day.y, day.m, day.d, 12, 0, 0);
+		if (canGroup) details[groupRelationKey] = lane.value ? [ lane.value ] : [];
+		onCreate(details);
+	};
+
+	const canCreate = (day: CalendarDates[number], lane: Lane) => !readonly && isAllowedObject() &&
+		dateRelation && (!dateRelation.isReadonlyValue || day.isToday) && (canGroup || !lane.value) && isResolvedGroup(lane.value);
+
+	const Label = ({ lane }: { lane: Lane }) => {
+		const { value } = lane;
+		if (!value) return <span className="laneText">{translate('commonUncategorized')}</span>;
+		const resolved = getGroupObject(value);
+		if (!resolved || resolved._empty_ || resolved.isDeleted || resolved.isArchived) {
+			return <span className="laneText" title={value}>{translate('blockDataviewCalendarUnresolvedGroup')}</span>;
+		};
+		if (relation.format == I.RelationType.Object) {
+			return <div className="laneObject" onClick={e => U.Object.openConfig(e, resolved)}><IconObject object={resolved} size={16} /><ObjectName object={resolved} /></div>;
+		};
+		const id = Relation.cellId(`${subId}-${value}`, groupRelationKey, value);
+		return <Cell rootId={rootId} block={block} subId={subId} elementId={id} idPrefix={`${subId}-${value}`} relationKey={groupRelationKey}
+			viewType={I.ViewType.Grid} getRecord={() => ({ id: value, [groupRelationKey]: [value] })} readonly={true} arrayLimit={1} withName={true} />;
+	};
+
+	return (
+		<div className="weekGroups">
+			{error && <div className="weekNotice">{translate('blockDataviewCalendarLoadError')} <button onClick={() => setRefresh(v => v + 1)}>{translate('blockDataviewCalendarLoadMore')}</button></div>}
+			{ready && !complete && <div className="weekNotice">
+				{U.String.sprintf(translate('blockDataviewCalendarPartialWeek'), records.length, result.totalKnown ? total : '?')}
+				{requestLimit < WEEK_MAX && <button onClick={() => setRequestLimit(v => Math.min(v + WEEK_LIMIT, WEEK_MAX))}>{translate('blockDataviewCalendarLoadMore')}</button>}
+			</div>}
+			{visibleLanes.map(lane => (
+				<section className="weekGroup" key={lane.value}>
+					<div className="laneHeader"><Label lane={lane} /></div>
+					<div className="laneDays">
+						{dates.map(day => {
+							const key = dayKey(day);
+							const cellId = weekTarget(scope, day, lane.value);
+							const items = lane.days.get(key) || [];
+							const limit = Math.max(preview, expanded[cellId] || 0);
+							const cn = [ 'day', 'laneDay', day.isWeekend ? 'weekend' : '', day.isToday ? 'active' : '' ];
+							return <div key={key} className={cn.join(' ')} onDoubleClick={e => onAdd(e, day, lane)}>
+								{canCreate(day, lane) && <Icon name="plus/menu" className="plus laneAdd" withBackground={true} tooltipParam={{ text: translate('commonNewObject') }} onClick={e => onAdd(e, day, lane)} />}
+								<div className="items">
+									{items.slice(0, limit).map(record => <WeekCard {...props} key={record.id} record={record} subId={subId}
+										targetId={weekTarget(scope, day, lane.value, record.id)} colorRelationKey={colorRelationKey} canDrag={canDrag}
+										onWeekDragStart={(e, record, node) => onDragStart(e, record, node, day, lane)} />)}
+									{items.length > limit && <button className="record more" onClick={e => {
+										e.stopPropagation();
+										setExpanded(prev => ({ ...prev, [cellId]: limit + CELL_INCREMENT }));
+									}}>{complete ? U.String.sprintf(translate('commonCountMore'), items.length - limit, translate('commonMore'), U.Common.plural(items.length, translate('pluralObject')).toLowerCase()) : translate('blockDataviewCalendarLoadMore')}</button>}
+									{canDrag && <DropTarget rootId={rootId} id={cellId} className="weekEmptyTarget" isTargetBottom={true} dropType={I.DropType.Record} viewType={view.type} />}
+								</div>
+							</div>;
+						})}
+					</div>
+				</section>
+			))}
+			{lanes.length > visibleLanes.length && <div className="weekNotice"><button onClick={() => setLaneLimit(v => v + LANE_LIMIT)}>{translate('blockDataviewCalendarLoadMore')}</button></div>}
+		</div>
+	);
+});
+
+export default GroupedWeek;

@@ -1,12 +1,17 @@
-import React, { forwardRef, useRef, useEffect, useImperativeHandle } from 'react';
+import React, { forwardRef, useRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { IconObject, ObjectName, Icon, DropTarget } from 'Component';
 import * as I from 'Interface';
+import WeekCard from './weekCard';
+import { canWrite, dayKey, dropTimestamp, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget } from './week';
 
 interface Props extends I.ViewComponent {
 	d: number;
 	m: number;
 	y: number;
 	isToday: boolean;
+	week: boolean;
+	weekInstanceId?: string;
+	colorRelationKey: string;
 	onCreate: (details: any) => void;
 };
 
@@ -15,32 +20,43 @@ interface Ref {
 };
 
 const LIMIT = 4;
+let subscriptionSequence = 0;
 
 const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 
 	const { 
-		rootId, block, className, d, m, y, isToday, isCollection, readonly, getSubId, getView, onContext, getKeys, getTarget, getSearchIds, isAllowedObject,
+		rootId, block, className, d, m, y, isToday, isCollection, readonly, getSubId, getView, onContext, getKeys, getTarget, getSearchIds, isAllowedObject, week, colorRelationKey,
 	} = props;
 	const view = getView();
 	const { hideIcon } = view;
-	const subId = [ getSubId(), y, m, d ].join('-');
-	const keys = getKeys(view.id);
+	const keys = week ? weekKeys(props, colorRelationKey) : getKeys(view.id);
+	const limit = week ? previewLimit(props) : LIMIT;
+	const scope = weekScope(props, '', props.weekInstanceId);
+	const day = { y, m, d };
+	const [, forceUpdate] = useState(0);
+	const weekQuery = week ? getQuery(limit) : null;
+	const signature = JSON.stringify([ scope, weekQuery ]);
+	const weekSubId = useMemo(() => [ getSubId(), view.id, 'week', y, m, d, ++subscriptionSequence ].join('-'), [ signature ]);
+	const subId = week ? weekSubId : [ getSubId(), y, m, d ].join('-');
 	const items = S.Record.getRecords(subId, keys);
 	const { total } = S.Record.getMeta(subId, '');
 	const cn = [ 'day' ];
 	const relation = S.Record.getRelationByKey(view.groupRelationKey);
-	const canDrag = relation && !relation.isReadonlyValue;
+	const canDrag = relation && !relation.isReadonlyValue && (!week || !readonly);
 	const nodeRef = useRef(null);
+	const subIdRef = useRef(subId);
+	subIdRef.current = subId;
 
 	if (className) {
 		cn.push(className);
 	};
 
 	const load = () => {
-		loadData(subId, LIMIT);
+		if (week) forceUpdate(v => v + 1);
+		else loadData(subId, limit);
 	};
 
-	const loadData = (subId: string, limit: number) => {
+	function getQuery (limit: number) {
 		const view = getView();
 
 		if (!view) {
@@ -81,15 +97,20 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 			filters.push({ relationKey: 'id', condition: I.FilterCondition.In, value: searchIds || [] });
 		};
 
-		U.Subscription.subscribe({
-			subId,
+		return {
+			spaceId: S.Common.space,
 			limit,
 			filters: filters.map(it => Dataview.filterMapper(it, { rootId })),
 			sorts: sorts.map(it => Dataview.sortMapper(it)),
-			keys: getKeys(view.id),
+			keys: week ? weekKeys(props, colorRelationKey) : getKeys(view.id),
 			sources: object.setOf || [],
 			collectionId: (isCollection ? object.id : ''),
-		});
+		};
+	};
+
+	const loadData = (subId: string, limit: number, onLoad?: (message: any) => void) => {
+		const query = getQuery(limit);
+		if (query) U.Subscription.subscribe({ ...query, subId }, onLoad);
 	};
 
 	const onOpen = (e: any, record: any) => {
@@ -115,6 +136,7 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		const view = getView();
 
 		S.Menu.closeAll([ 'calendarDay' ], () => {
+			if (week && (nodeRef.current !== node || subIdRef.current != subId)) return;
 			S.Menu.open('calendarDay', {
 				element: node,
 				horizontal: I.MenuDirection.Center,
@@ -124,7 +146,8 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 				noFlipX: true,
 				data: {
 					...props,
-					subId: getSubId(),
+					subId: week ? `${subId}-overflow-${++subscriptionSequence}` : getSubId(),
+					calendarParentSubId: week ? subId : '',
 					load: loadData,
 					blockId: block.id,
 					relationKey: view.groupRelationKey,
@@ -176,7 +199,9 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		const view = getView();
 		const details = {};
 
-		details[view.groupRelationKey] = U.Date.timestamp(y, m, d, 12, 0, 0);
+		if (!week || !S.Record.getRelationByKey(view.groupRelationKey)?.isReadonlyValue) {
+			details[view.groupRelationKey] = U.Date.timestamp(y, m, d, 12, 0, 0);
+		};
 		onCreate(details);
 	};
 
@@ -193,7 +218,7 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		};
 
 		const groupRelation = S.Record.getRelationByKey(view.groupRelationKey);
-		return groupRelation && (!groupRelation.isReadonlyValue || isToday) && isAllowedObject();
+		return groupRelation && (!groupRelation.isReadonlyValue || isToday) && (!week || !readonly) && isAllowedObject();
 	};
 
 	const onDragStart = (e: any, item: any) => {
@@ -229,13 +254,32 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		};
 	};
 
+	const onWeekDragStart = (e: any, record: any, node: HTMLElement) => {
+		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, [ record.id ], {
+			getNode: () => node,
+			onRecordDrop: (targetId: string, ids: string[], position: I.BlockPosition) => {
+				const target = parseWeekTarget(scope, targetId);
+				const relation = S.Record.getRelationByKey(view.groupRelationKey);
+				const current = S.Detail.get(subId, record.id, keys);
+				if (!target || target.lane || !ids.includes(record.id) || !canWrite(readonly, relation, current) || target.record == current.id) return;
+
+				if (!target.subscriptionId) return;
+				const destination = target.record ? S.Detail.get(target.subscriptionId, target.record, [ view.groupRelationKey ]) : null;
+				if (destination?._empty_) return;
+				if (!destination && dayKey(target.day) == dayKey(day)) return;
+				const value = dropTimestamp(target.day, destination?.[view.groupRelationKey], position);
+				C.ObjectListSetDetails([ current.id ], [ { key: view.groupRelationKey, value } ]);
+			},
+		});
+	};
+
 	const canCreateValue = canCreate();
 
 	let more = null;
-	if (total > LIMIT) {
+	if (total > limit) {
 		more = (
 			<div className="record more" onClick={onMore}>
-				{U.String.sprintf(translate('commonCountMore'), total - LIMIT, translate('commonMore'), U.Common.plural(total, translate('pluralObject')).toLowerCase())}
+				{U.String.sprintf(translate('commonCountMore'), total - limit, translate('commonMore'), U.Common.plural(total, translate('pluralObject')).toLowerCase())}
 			</div>
 		);
 	};
@@ -276,12 +320,21 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 	};
 
 	useEffect(() => {
-		load();
-
-		return () => {
-			U.Subscription.destroyList([ subId ]);
+		if (week) {
+			if (!weekQuery) return;
+			let active = true;
+			U.Subscription.subscribe({ ...weekQuery, subId }, () => {
+				if (!active) U.Subscription.destroyList([ subId ], true);
+			});
+			return () => {
+				active = false;
+				if (S.Menu.get('calendarDay')?.param.data?.calendarParentSubId == subId) S.Menu.close('calendarDay');
+				U.Subscription.destroyList([ subId ], true);
+			};
 		};
-	}, []);
+		loadData(subId, limit);
+		return () => U.Subscription.destroyList([ subId ]);
+	}, [ subId ]);
 
 	useImperativeHandle(ref, () => ({
 		load,
@@ -309,11 +362,16 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 			</div>
 
 			<div className="items">
-				{items.map(item => <Item key={[ y, m, d, item.id ].join('-')} {...item} />)}
+				{(week ? items.slice(0, limit) : items).map(item => week ? (
+					<WeekCard key={item.id} {...props} record={item} subId={subId} targetId={weekTarget(scope, day, '', item.id, subId)}
+						colorRelationKey={colorRelationKey} canDrag={canDrag} onWeekDragStart={onWeekDragStart} />
+				) : <Item key={[ y, m, d, item.id ].join('-')} {...item} />)}
 
 				{more}
 
-				<DropTarget {...props} rootId={rootId} id={[ 'empty', y, m, d ].join('-')} isTargetBottom={true} dropType={I.DropType.Record} viewType={view.type} />
+				{week ? (canDrag && <DropTarget rootId={rootId} id={weekTarget(scope, day, '', '', subId)} className="weekEmptyTarget" isTargetBottom={true} dropType={I.DropType.Record} viewType={view.type} />) : (
+					<DropTarget {...props} rootId={rootId} id={[ 'empty', y, m, d ].join('-')} isTargetBottom={true} dropType={I.DropType.Record} viewType={view.type} />
+				)}
 			</div>
 		</div>
 	);
