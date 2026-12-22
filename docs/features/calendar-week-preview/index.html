@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" class="themeDark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tasks – Calendar</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="native-icons.js" defer></script>
+  <script src="calendar.js" defer></script>
+</head>
+<body>
+  <main class="blocks">
+    <header class="page-header">
+      <h1>Tasks</h1>
+    </header>
+    <section class="block blockDataview" aria-label="Tasks collection">
+      <div class="dataviewControls">
+        <div class="sides">
+          <div class="side left views" aria-label="Views">
+            <button type="button" class="viewItem active" data-view="Calendar">Calendar</button>
+            <button type="button" class="viewItem" data-view="Planning">Planning</button>
+          </div>
+          <div class="side right">
+            <button type="button" class="icon tool" id="searchButton" data-icon="search" aria-label="Search" title="Search"></button>
+            <div class="search-wrap" hidden><input type="search" id="searchInput" aria-label="Search objects" placeholder="Search"></div>
+            <button type="button" class="icon tool" data-icon="filter" aria-label="Filters" title="Filters" id="filterButton"></button>
+            <button type="button" class="icon tool" data-icon="sort" aria-label="Sort" title="Sort" id="sortButton"></button>
+            <button type="button" class="icon tool" data-icon="settings" aria-label="View settings" title="View settings" id="settingsButton" aria-haspopup="dialog" aria-expanded="false"></button>
+            <div class="buttonWrap">
+              <button type="button" class="addRecord" id="newRecord">New</button>
+              <button type="button" class="addArrow" data-icon="chevron" aria-label="New object" id="newRecordArrow"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="dateSelect">
+        <div class="side left">
+          <select class="select month" id="monthSelector" aria-label="Month"></select>
+          <select class="select year" id="yearSelector" aria-label="Year"></select>
+          <span class="weekRange" id="weekRange" aria-live="polite" hidden></span>
+        </div>
+        <div class="side right">
+          <button type="button" class="icon arrow left" data-icon="prev" id="prev" title="Previous" aria-label="Previous"></button>
+          <button type="button" class="btn" id="today">Today</button>
+          <button type="button" class="icon arrow right" data-icon="prev" id="next" title="Next" aria-label="Next"></button>
+        </div>
+      </div>
+      <div class="wrap">
+        <div class="viewContent viewCalendar" id="calendar">
+          <div class="table">
+            <div class="head" id="weekdayHead"></div>
+            <div class="body" id="calendarBody"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <section class="menu" id="settingsMenu" aria-label="View settings" role="dialog" hidden></section>
+  <section class="menu sub-menu" id="optionMenu" aria-label="Display" role="dialog" hidden></section>
+  <section class="menu day-menu" id="dayMenu" role="dialog" aria-label="Objects on selected day" hidden></section>
+</body>
+</html>
