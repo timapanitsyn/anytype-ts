@@ -49,3 +49,9 @@ bunx electron-builder --windows nsis --x64 --prepackaged ../_buildtools/kanban-c
 Installer `_buildtools/kanban-calendar-v5/Anytype-Kanban-Calendar-v5-0.58.0-x64.exe` (269941712 bytes), SHA-256 `0BBDA074CEB1F984CA7669E9DDF1DA9F8822B2FC0A31615F340CE7A9615C430E`. SHA-512 matched latest.yml. Bundled JS, CSS and Heart matched the build. Heart SHA-256 `BFA754EB56AC0619363D66184480906A6E9052D0771B1481A55AD5EFBE1D2DF7`. Electron Node-mode version check returned v24.22.3, exit 0.
 
 TypeScript, Biome, ESLint, 119 focused tests and 47 fixture assertions passed. A full rerun after a worker timeout had 2765 passing, 60 skipped, 101 failing tests. All failures also occurred in the baseline. Chromium used synthetic data, native marquee and drag start, simulated drop callbacks and separate provider checks. No live sync, account login or installer execution. Multi-card writes are per object and may partially succeed if the service rejects an individual write.
+
+## Windows v8 – ca07937
+
+Built with bun run build and electron-builder --windows --x64 --publish never, using the cached Electron 45.5.0 x64 archive. Installer Anytype-Kanban-Calendar-v8-0.58.0-x64.exe (269939628 bytes) in _buildtools/kanban-calendar-v8. SHA-256 604CA22AEF7A122B0D3C0456A41ECDD75E5DC88E03321F38EB14E8AFD4EA495E. SHA-512 matched latest.yml. Bundled JS, CSS and Heart matched the build. Heart unchanged from v5. Electron Node-mode check v24.22.3 exited 0.
+
+TypeScript, Biome, ESLint and 171 focused tests passed. Full suite recorded 2775 passes, 60 skips and the same 102 failing test names as the baseline. Chromium fixtures covered Week headers, widths, pinned labels, focus and scroll synchronization. Compiled CSS in an isolated fixture showed both 20 px controls inset 6 px from the inner right edge. Overlapping corner variants are design studies only. No installation, account access or live performance measurements.
