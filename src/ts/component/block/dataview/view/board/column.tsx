@@ -13,7 +13,7 @@ interface Props extends I.ViewComponent {
 	isHiddenEmpty?: () => boolean;
 	onHiddenChange?: () => void;
 	onDragStartColumn?: (e: any, groupId: string) => void;
-	onRemoveCard?: (groupId: string, record: any) => void;
+	onRemoveCard?: (groupId: string, record: any, element: HTMLElement) => void;
 	onDragStartCard?: (e: any, groupId: string, record: any) => void;
 	getSubId?: () => string;
 };

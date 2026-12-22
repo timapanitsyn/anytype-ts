@@ -875,7 +875,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		});
 	};
 
-	const onRemoveCard = (groupId: string, record: any) => {
+	const onRemoveCard = (groupId: string, record: any, element: HTMLElement) => {
 		const view = getView();
 		const key = view.groupRelationKey;
 		const relation = S.Record.getRelationByKey(key);
@@ -883,7 +883,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		if (!relation || !value) return;
 		const linked = relation.format == I.RelationType.Object ?
 			Dataview.getBoardGroupObject(rootId, block.id, groupId, getSubId(groupId)) : S.Record.getOption(value);
-		const valueName = linked && !linked._empty_ ? (relation.format == I.RelationType.Object ? U.Object.name(linked) : linked.name || value) : value;
+		const valueName = linked && !linked._empty_ ? (relation.format == I.RelationType.Object ? U.Object.name(linked) : linked.name) : '';
 		const readValues = () => {
 			const live = getView();
 			const liveRelation = S.Record.getRelationByKey(key);
@@ -892,7 +892,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 			const current = getLinkRecord(groupId, record.id);
 			return canWrite(readonlyRef.current, liveRelation, current) ? Relation.getArrayValue(current[key]) : null;
 		};
-		confirmRemoveGroupValue(value, valueName, relation.name || key, readValues, next => commitLinks(record.id, key, next));
+		confirmRemoveGroupValue(value, valueName, relation.name || key, readValues, next => commitLinks(record.id, key, next), element);
 	};
 
 	const onMultiValueDrop = (current: any, target: any, before: boolean, selected: { groupId: string, recordId: string }[]) => {

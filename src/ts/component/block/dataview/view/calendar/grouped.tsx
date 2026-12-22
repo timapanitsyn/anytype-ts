@@ -2,9 +2,10 @@ import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState, u
 import { Cell, DropTarget, Icon, IconObject, LoadMore, ObjectName } from 'Component';
 import * as I from 'Interface';
 import WeekCard from './weekCard';
-import { changeLinks, LinkAction } from '../board/drag';
+import { LinkAction } from '../board/drag';
+import { pendingWeekRecords, readWeekDrag, sameValues, sameWeekDrag, timestampDay, weekDragIdsMatch, weekDropDate, weekDropLinks, WeekTarget } from './weekDrag';
 import { confirmRemoveGroupValue } from '../board/remove';
-import { calendarDayFilters, calendarQueryOptions, canWrite, dayKey, dropTimestamp, isNoDateDay, NO_DATE_DAY, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget, WEEK_LIMIT, WEEK_MAX } from './week';
+import { calendarDayFilters, calendarQueryOptions, canWrite, Day, dayKey, dropTimestamp, isNoDateDay, NO_DATE_DAY, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget, WEEK_LIMIT, WEEK_MAX } from './week';
 
 type CalendarDates = ReturnType<typeof U.Date.getCalendarMonth>;
 
@@ -54,7 +55,6 @@ const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const [ undatedResult, setUndatedResult ] = useState<{ id: string; ok: boolean; totalKnown: boolean }>(null);
 	const [, forceUpdate] = useState(0);
 	const preview = previewLimit(props);
-	const pending = useRef(new Set<string>());
 	const activeSubId = useRef('');
 	const activeUndatedSubId = useRef('');
 	const validDays = new Set(visibleDays.map(dayKey));
@@ -174,6 +174,8 @@ const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
 	};
 	addRecords(records, false);
 	addRecords(undatedRecords, true);
+	const groupsRef = useRef(groups);
+	groupsRef.current = groups;
 	// Lanes are derived only from records in this week's current result.
 	// Keep actual unassigned records available even when other lanes are paginated.
 	const lanes = Array.from(groups.values()).sort((a, b) => Number(!a.value) - Number(!b.value));
@@ -190,93 +192,129 @@ const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
 	};
 
 	const notify = (key: string) => Preview.toastShow({ text: translate(key) });
-	const getDaySubId = (day: CalendarDates[number]) => isNoDateDay(day) ? undatedSubId : subId;
-	const isActiveDay = (day: CalendarDates[number], expectedSubId: string) => activeDaysRef.current.has(dayKey(day)) &&
+	const getDaySubId = (day: Day) => isNoDateDay(day) ? undatedSubId : subId;
+	const isActiveDay = (day: Day, expectedSubId: string) => activeDaysRef.current.has(dayKey(day)) &&
 		!!expectedSubId && (isNoDateDay(day) ? activeUndatedSubId.current : activeSubId.current) == expectedSubId;
 
 	const write = (id: string, details: { key: string, value: any }[]) => {
-		if (!details.length || pending.current.has(id)) return;
-		pending.current.add(id);
+		if (!details.length || pendingWeekRecords.has(id)) return;
+		pendingWeekRecords.add(id);
 		C.ObjectListSetDetails([ id ], details, message => {
-			pending.current.delete(id);
-			if (message.error.code) notify('blockDataviewBoardDropFailed');
+			pendingWeekRecords.delete(id);
+			if (message.error?.code) notify('blockDataviewBoardDropFailed');
 		});
 	};
 
-	const onRemove = (recordId: string, day: CalendarDates[number], lane: Lane) => {
+	const onRemove = (element: HTMLElement, recordId: string, day: CalendarDates[number], lane: Lane) => {
 		if (!relation || !lane.value) return;
 		const recordSubId = getDaySubId(day);
 		const object = getGroupObject(lane.value);
-		const valueName = object && !object._empty_ ? (relation.format == I.RelationType.Object ? U.Object.name(object) : object.name || lane.value) : lane.value;
+		const valueName = object && !object._empty_ ? (relation.format == I.RelationType.Object ? U.Object.name(object) : object.name) : '';
 		const readValues = () => {
 			const liveRelation = S.Record.getRelationByKey(groupRelationKey);
-			if (!isActiveDay(day, recordSubId) || liveRelation?.format != relation.format || pending.current.has(recordId)) return null;
+			if (!isActiveDay(day, recordSubId) || liveRelation?.format != relation.format || pendingWeekRecords.has(recordId) ||
+				!S.Record.getRecordIds(recordSubId, '').includes(recordId)) return null;
 			const current = S.Detail.get(recordSubId, recordId, keys);
-			return canWrite(readonlyRef.current, liveRelation, current) ? Relation.getArrayValue(current[groupRelationKey]) : null;
+			return canWrite(readonlyRef.current, liveRelation, current) && timestampDay(current[dateKey]) == dayKey(day)
+				? Relation.getArrayValue(current[groupRelationKey]) : null;
 		};
 		confirmRemoveGroupValue(lane.value, valueName, relation.name || groupRelationKey, readValues,
-			value => write(recordId, [ { key: groupRelationKey, value } ]));
+			value => write(recordId, [ { key: groupRelationKey, value } ]), element);
 	};
 
-	const onDragStart = (e: any, record: any, node: HTMLElement, day: CalendarDates[number], lane: Lane) => {
-		const sourceSubId = getDaySubId(day);
-		if (!isActiveDay(day, sourceSubId)) return;
-		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, [ record.id ], {
+	const onDragStart = (e: any, record: any, node: HTMLElement, selectedTargets: string[], day: CalendarDates[number], lane: Lane) => {
+		const grabbedId = weekTarget(scope, day, lane.value, record.id, getDaySubId(day));
+		const grabbed = parseWeekTarget(scope, grabbedId);
+		const selected = [ grabbedId, ...selectedTargets ];
+		const viewId = view.id;
+		const dateFormat = dateRelation?.format;
+		const groupFormat = relation?.format;
+		const read = (target: WeekTarget) => {
+			const live = getView();
+			const liveDateRelation = S.Record.getRelationByKey(dateKey);
+			const liveRelation = S.Record.getRelationByKey(groupRelationKey);
+			if (live?.id != viewId || live.groupRelationKey != dateKey || liveDateRelation?.format != dateFormat || liveRelation?.format != groupFormat ||
+				!isActiveDay(target.day, target.subscriptionId) || pendingWeekRecords.has(target.record)) return null;
+			const current = S.Detail.get(target.subscriptionId, target.record, keys);
+			if (!canWrite(readonlyRef.current, liveDateRelation, current)) return null;
+			const values = Relation.getArrayValue(current[groupRelationKey]);
+			if (target.lane ? !values.includes(target.lane) : !!values.length) return null;
+			return { date: current[dateKey], values };
+		};
+		const captured = readWeekDrag(scope, selected, read);
+		if (!captured) {
+			e.preventDefault();
+			e.stopPropagation();
+			notify('blockDataviewBoardDropConflict');
+			return;
+		};
+		const targets = new Map(captured.map(it => [ it.id, it.targets[0] ]));
+		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, captured.map(it => it.id), {
 			getNode: () => node,
+			getRecordNode: (id: string) => {
+				const target = targets.get(id);
+				return id == record.id ? node : target && U.Dom.get(`record-${weekTarget(scope, target.day, target.lane, id, target.subscriptionId)}`);
+			},
 			onRecordDrop: (targetId: string, ids: string[], position: I.BlockPosition) => {
 				const destination = parseWeekTarget(scope, targetId);
-				if (!destination || !ids.includes(record.id) || !groups.has(destination.lane)) return;
-				const destinationSubId = getDaySubId(destination.day);
-				if (destination.subscriptionId != destinationSubId || !isActiveDay(destination.day, destinationSubId) || !isActiveDay(day, sourceSubId)) return;
-				const current = S.Detail.get(sourceSubId, record.id, keys);
-				if (!canWrite(readonlyRef.current, dateRelation, current) || pending.current.has(record.id)) return;
-				const sameDay = dayKey(destination.day) == dayKey(day);
-				const sameGroup = destination.lane == lane.value;
-				const values = Relation.getArrayValue(current[groupRelationKey]).slice();
-				const date = current[dateKey];
-				const currentDay = date ? U.Date.date('Y-n-j', date) : dayKey(NO_DATE_DAY);
-				if (currentDay != dayKey(day) || (lane.value ? !values.includes(lane.value) : !!values.length)) return;
-				const single = relation?.format == I.RelationType.Select || relation?.maxCount == 1;
-				const valid = (action: LinkAction) => sameGroup || (canWrite(readonlyRef.current, relation, current) && isResolvedGroup(destination.lane) &&
-					changeLinks(values, lane.value, destination.lane, action, single ? 1 : relation.maxCount) !== null);
-				const apply = (action: LinkAction) => {
-					const latest = S.Detail.get(sourceSubId, record.id, keys);
-					const liveDateRelation = S.Record.getRelationByKey(dateKey);
+				if (!destination || !weekDragIdsMatch(captured, ids)) return;
+				const destinationSubId = destination.subscriptionId;
+				const isActiveDestination = () => {
+					if (!groupsRef.current.has(destination.lane) || !isActiveDay(destination.day, destinationSubId)) return false;
+					if (!destination.record) return true;
+					if (!S.Record.getRecordIds(destinationSubId, '').includes(destination.record)) return false;
+					const anchor = S.Detail.get(destinationSubId, destination.record, [ dateKey, groupRelationKey ]);
+					if (!anchor || anchor._empty_ || timestampDay(anchor[dateKey]) != dayKey(destination.day)) return false;
+					const values = Relation.getArrayValue(anchor[groupRelationKey]);
+					return destination.lane ? values.includes(destination.lane) : !values.length;
+				};
+				if (!isActiveDestination() || !sameWeekDrag(captured, readWeekDrag(scope, selected, read))) {
+					notify('blockDataviewBoardDropConflict');
+					return;
+				};
+				const plan = (action: LinkAction) => {
+					if (!isActiveDestination() || !sameWeekDrag(captured, readWeekDrag(scope, selected, read))) return null;
 					const liveRelation = S.Record.getRelationByKey(groupRelationKey);
-					const liveValues = Relation.getArrayValue(latest[groupRelationKey]);
-					if (getView()?.groupRelationKey != dateKey || !isActiveDay(day, sourceSubId) || !isActiveDay(destination.day, destinationSubId) ||
-						!canWrite(readonlyRef.current, liveDateRelation, latest) || pending.current.has(record.id) || latest[dateKey] != date ||
-						liveValues.length != values.length || liveValues.some(it => !values.includes(it)) ||
-						(!sameGroup && (!canWrite(readonlyRef.current, liveRelation, latest) || liveRelation.format != relation.format || !isResolvedGroup(destination.lane)))) {
+					const maxCount = liveRelation.format == I.RelationType.Select ? 1 : liveRelation.maxCount;
+					const updates: { id: string; details: { key: string; value: any }[] }[] = [];
+					for (const it of captured) {
+						const values = weekDropLinks(it, destination.lane, action, maxCount, grabbed);
+						if (!values) return null;
+						const details = [];
+						if (!sameValues(it.values, values)) {
+							const current = S.Detail.get(it.targets[0].subscriptionId, it.id, keys);
+							if (!canWrite(readonlyRef.current, liveRelation, current) || !isResolvedGroup(destination.lane)) return null;
+							details.push({ key: groupRelationKey, value: values });
+						};
+						const sameDay = timestampDay(it.date) == dayKey(destination.day);
+						const singleTarget = captured.length == 1 && destination.record && destination.record != it.id && !isNoDateDay(destination.day) &&
+							(!sameDay || grabbed.lane == destination.lane);
+						const anchorDate = singleTarget ? S.Detail.get(destinationSubId, destination.record, [ dateKey ])[dateKey] : null;
+						const value = singleTarget ? dropTimestamp(destination.day, anchorDate, position) : weekDropDate(it.date, destination.day);
+						if (value !== it.date) details.push({ key: dateKey, value });
+						if (details.length) updates.push({ id: it.id, details });
+					};
+					return updates;
+				};
+				const apply = (action: LinkAction) => {
+					const updates = plan(action);
+					if (!updates) {
 						notify('blockDataviewBoardDropConflict');
 						return;
 					};
-					const details = [];
-					if (!sameGroup) {
-						const maxCount = liveRelation.format == I.RelationType.Select ? 1 : liveRelation.maxCount;
-						const value = changeLinks(liveValues, lane.value, destination.lane, action, maxCount);
-						if (!value) return;
-						details.push({ key: groupRelationKey, value });
-					};
-					// An undated row can change lanes without changing its date. Dropping into
-					// No date clears the date, while a dated lane change on the same day preserves time.
-					if (!sameDay || (!isNoDateDay(destination.day) && sameGroup && destination.record && destination.record != current.id)) {
-						const anchor = destination.record ? S.Detail.get(destinationSubId, destination.record, [ dateKey ]) : null;
-						const anchorDay = anchor?.[dateKey] ? U.Date.date('Y-n-j', anchor[dateKey]) : dayKey(NO_DATE_DAY);
-						if (anchor?._empty_ || (anchor && anchorDay != dayKey(destination.day))) return;
-						details.push({ key: dateKey, value: dropTimestamp(destination.day, anchor?.[dateKey], position) });
-					};
-					write(current.id, details);
+					updates.forEach(it => write(it.id, it.details));
 				};
-				if (sameGroup || single || !lane.value || !destination.lane) {
+				const single = relation.format == I.RelationType.Select || relation.maxCount == 1;
+				const choose = !single && !!destination.lane && captured.some(it => it.targets.some(target => target.lane && target.lane != destination.lane));
+				if (!choose) {
 					apply('move');
 					return;
 				};
 				const anchor = destination.record ? U.Dom.get(`record-${targetId}`) : U.Dom.get(`week-cell-${weekTarget(scope, destination.day, destination.lane, '', destinationSubId)}`);
 				if (!anchor) return;
 				const options = [
-					{ id: 'move', action: 'move', name: translate('blockDataviewBoardMoveHere'), iconParam: { name: 'menu/action/move' }, disabled: !valid('move') },
-					{ id: 'addLink', action: 'add', name: translate('blockDataviewBoardAddHere'), iconParam: { name: 'plus/menu' }, disabled: !valid('add') },
+					{ id: 'move', action: 'move', name: translate('blockDataviewBoardMoveHere'), iconParam: { name: 'menu/action/move' }, disabled: !plan('move') },
+					{ id: 'addLink', action: 'add', name: translate('blockDataviewBoardAddHere'), iconParam: { name: 'plus/menu' }, disabled: !plan('add') },
 				];
 				S.Menu.open('select', {
 					className: 'groupLinkActions',
@@ -347,8 +385,8 @@ const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
 								<div className="items">
 									{items.slice(0, limit).map(record => <WeekCard {...props} key={record.id} record={record} subId={daySubId}
 										targetId={weekTarget(scope, day, lane.value, record.id, daySubId)} colorRelationKey={colorRelationKey} canDrag={canDrag}
-										grouped={true} onRemoveFromRow={lane.value && canWrite(readonly, relation, record) ? () => onRemove(record.id, day, lane) : undefined}
-										onWeekDragStart={(e, record, node) => onDragStart(e, record, node, day, lane)} />)}
+										grouped={true} onRemoveFromRow={lane.value && canWrite(readonly, relation, record) ? (element) => onRemove(element, record.id, day, lane) : undefined}
+										onWeekDragStart={(e, record, node, selectedTargets) => onDragStart(e, record, node, selectedTargets, day, lane)} />)}
 									{items.length > limit && <div className="weekLoadMore" onDoubleClick={e => e.stopPropagation()}>
 										<LoadMore limit={CELL_INCREMENT} loaded={limit} total={items.length} onClick={e => {
 											e.stopPropagation();

@@ -925,7 +925,7 @@
 	"blockDataviewBoardAddHere": "Add",
 	"blockDataviewBoardRemoveFromColumn": "Remove from column",
 	"blockDataviewRemoveGroupValueConfirm": "Remove “%s” from “%s”?",
-	"blockDataviewRemoveGroupValueAction": "Remove",
+	"blockDataviewRemoveGroupValueAction": "Remove “%s”",
 	"blockDataviewRemoveGroupValueConflict": "The card changed or can no longer be edited. Try again.",
 	"blockDataviewBoardDropConflict": "The card changed during the move. Try again.",
 	"blockDataviewBoardDropIncomplete": "Load the full column to reorder cards.",

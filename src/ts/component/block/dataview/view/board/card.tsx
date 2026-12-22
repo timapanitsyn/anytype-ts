@@ -9,7 +9,7 @@ import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
 interface Props extends I.ViewComponent {
 	id: string;
 	groupId: string;
-	onRemoveCard?: (groupId: string, record: any) => void;
+	onRemoveCard?: (groupId: string, record: any, element: HTMLElement) => void;
 	onDragStartCard?: (e: any, groupId: any, record: any) => void;
 };
 
@@ -134,7 +134,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 						onClick={e => {
 							e.preventDefault();
 							e.stopPropagation();
-							onRemoveCard?.(groupId, record);
+							onRemoveCard?.(groupId, record, e.currentTarget as HTMLElement);
 						}}
 					/>
 				) : ''}

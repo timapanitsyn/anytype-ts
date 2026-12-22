@@ -6,17 +6,25 @@ export function confirmRemoveGroupValue (
 	propertyName: string,
 	readValues: () => string[] | null,
 	writeValues: (values: string[]) => void,
+	element: HTMLElement,
 ) {
 	const current = readValues();
 	if (!current || !value || !current.includes(value)) return;
 
-	S.Popup.open('confirm', {
+	const name = U.String.sprintf(translate('blockDataviewRemoveGroupValueAction'),
+		U.String.htmlSpecialChars(valueName || propertyName));
+	S.Menu.open('select', {
+		className: 'groupLinkActions removeGroupValueAction',
+		element,
 		data: {
-			title: U.String.sprintf(translate('blockDataviewRemoveGroupValueConfirm'),
-				U.String.htmlSpecialChars(valueName), U.String.htmlSpecialChars(propertyName)),
-			textConfirm: translate('blockDataviewRemoveGroupValueAction'),
-			colorConfirm: 'red',
-			onConfirm: () => {
+			options: [ {
+				id: 'remove',
+				name,
+				iconParam: { name: 'menu/action/remove' },
+				tooltipParam: { text: name },
+			} ],
+			noVirtualisation: true,
+			onSelect: () => {
 				const live = readValues();
 				const next = live && changeLinks(live, value, '', 'remove');
 				if (!next) {

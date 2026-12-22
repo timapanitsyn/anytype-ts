@@ -2,6 +2,7 @@ import React, { forwardRef, useRef, useEffect, useLayoutEffect, useImperativeHan
 import { IconObject, ObjectName, Icon, DropTarget, LoadMore } from 'Component';
 import * as I from 'Interface';
 import WeekCard from './weekCard';
+import { pendingWeekRecords, readWeekDrag, sameWeekDrag, timestampDay, weekDragIdsMatch, weekDropDate, WeekTarget } from './weekDrag';
 import { calendarDayFilters, calendarQueryOptions, canWrite, dayKey, dropTimestamp, isActiveWeekDay, isNoDateDay, parseWeekTarget, previewLimit, registerWeekDay, weekKeys, weekScope, weekTarget, monthTarget, parseMonthTarget } from './week';
 
 interface Props extends I.ViewComponent {
@@ -54,7 +55,6 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 	const nodeRef = useRef(null);
 	const weekState = useRef({ subId, readonly, noDateCollapsed: props.noDateCollapsed });
 	weekState.current = { subId, readonly, noDateCollapsed: props.noDateCollapsed };
-	const pendingWeekRecords = useRef(new Set<string>());
 
 	if (className) {
 		cn.push(className);
@@ -264,35 +264,56 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		};
 	};
 
-	const onWeekDragStart = (e: any, record: any, node: HTMLElement) => {
-		if (pendingWeekRecords.current.has(record.id)) {
+	const onWeekDragStart = (e: any, record: any, node: HTMLElement, selectedTargets: string[]) => {
+		const dateKey = view.groupRelationKey;
+		const grabbed = weekTarget(scope, day, '', record.id, subId);
+		const viewId = view.id;
+		const dateFormat = relation?.format;
+		const read = (target: WeekTarget) => {
+			const live = getView();
+			const liveRelation = S.Record.getRelationByKey(dateKey);
+			if (target.lane || live?.id != viewId || live.groupRelationKey != dateKey || weekState.current.subId != subId ||
+				liveRelation?.format != dateFormat || pendingWeekRecords.has(target.record) ||
+				!isActiveWeekDay(scope, target.day, target.subscriptionId)) return null;
+			const current = S.Detail.get(target.subscriptionId, target.record, keys);
+			return canWrite(weekState.current.readonly, liveRelation, current) ? { date: current[dateKey], values: [] } : null;
+		};
+		const selected = [ grabbed, ...selectedTargets ];
+		const records = readWeekDrag(scope, selected, read);
+		if (!records) {
 			e.preventDefault();
+			e.stopPropagation();
+			Preview.toastShow({ text: translate('blockDataviewBoardDropConflict') });
 			return;
 		};
-		const dateKey = view.groupRelationKey;
-		const originalDate = record[dateKey];
-		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, [ record.id ], {
+		const targets = new Map(records.map(it => [ it.id, it.targets[0] ]));
+		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, records.map(it => it.id), {
 			getNode: () => node,
+			getRecordNode: (id: string) => {
+				const target = targets.get(id);
+				return id == record.id ? node : target && U.Dom.get(`record-${weekTarget(scope, target.day, target.lane, id, target.subscriptionId)}`);
+			},
 			onRecordDrop: (targetId: string, ids: string[], position: I.BlockPosition) => {
 				const target = parseWeekTarget(scope, targetId);
-				const live = getView();
-				const relation = S.Record.getRelationByKey(dateKey);
-				const current = S.Detail.get(subId, record.id, keys);
-				if (!target || target.lane || !ids.includes(record.id) || live?.id != view.id || live.groupRelationKey != dateKey ||
-					weekState.current.subId != subId || !canWrite(weekState.current.readonly, relation, current) ||
-					current[dateKey] !== originalDate || target.record == current.id || pendingWeekRecords.current.has(record.id)) return;
-
-				if (!isActiveWeekDay(scope, day, subId) || !isActiveWeekDay(scope, target.day, target.subscriptionId) ||
-					!S.Record.getRecordIds(subId, '').includes(record.id) ||
-					(target.record && !S.Record.getRecordIds(target.subscriptionId, '').includes(target.record))) return;
+				if (!target || target.lane || !weekDragIdsMatch(records, ids) || !isActiveWeekDay(scope, target.day, target.subscriptionId)) return;
+				if (!sameWeekDrag(records, readWeekDrag(scope, selected, read))) {
+					Preview.toastShow({ text: translate('blockDataviewBoardDropConflict') });
+					return;
+				};
 				const destination = target.record ? S.Detail.get(target.subscriptionId, target.record, [ dateKey ]) : null;
-				if (destination?._empty_) return;
-				if (dayKey(target.day) == dayKey(day) && (!destination || isNoDateDay(day))) return;
-				const value = dropTimestamp(target.day, destination?.[dateKey], position);
-				pendingWeekRecords.current.add(record.id);
-				C.ObjectListSetDetails([ current.id ], [ { key: dateKey, value } ], message => {
-					pendingWeekRecords.current.delete(record.id);
-					if (message.error?.code) Preview.toastShow({ text: translate('blockDataviewBoardDropFailed') });
+				if (target.record && (!S.Record.getRecordIds(target.subscriptionId, '').includes(target.record) || !destination || destination._empty_ ||
+					timestampDay(destination?.[dateKey]) != dayKey(target.day))) return;
+				const updates = records.flatMap(it => {
+					const value = records.length == 1 && destination && target.record != it.id && !isNoDateDay(target.day)
+						? dropTimestamp(target.day, destination[dateKey], position) : weekDropDate(it.date, target.day);
+					return value === it.date ? [] : [ { id: it.id, value } ];
+				});
+				updates.forEach(it => pendingWeekRecords.add(it.id));
+				updates.forEach(({ id, value }) => {
+					C.ObjectListSetDetails([ id ], [ { key: dateKey, value } ], message => {
+						pendingWeekRecords.delete(id);
+						if (message.error?.code) Preview.toastShow({ text: translate('blockDataviewBoardDropFailed') });
+					});
 				});
 			},
 		});

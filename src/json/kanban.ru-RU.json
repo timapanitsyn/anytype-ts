@@ -4,7 +4,7 @@
 	"blockDataviewBoardAddHere": "Добавить",
 	"blockDataviewBoardRemoveFromColumn": "Убрать из колонки",
 	"blockDataviewRemoveGroupValueConfirm": "Убрать «%s» из свойства «%s»?",
-	"blockDataviewRemoveGroupValueAction": "Убрать",
+	"blockDataviewRemoveGroupValueAction": "Убрать «%s»",
 	"blockDataviewRemoveGroupValueConflict": "Карточка изменилась или недоступна для редактирования. Попробуйте ещё раз.",
 	"blockDataviewBoardDropConflict": "Карточка изменилась во время переноса. Попробуйте ещё раз.",
 	"blockDataviewBoardDropIncomplete": "Загрузите всю колонку, чтобы изменить порядок карточек.",

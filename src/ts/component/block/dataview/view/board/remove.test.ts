@@ -10,37 +10,44 @@ describe('group value removal confirmation', () => {
 	const toastShow = vi.fn();
 	const write = vi.fn();
 	let values: string[] | null;
-	const confirm = () => open.mock.calls[0][1].data.onConfirm();
-	const remove = () => confirmRemoveGroupValue('a', 'Anna & Co. <team>', 'Assignee', () => values, write);
+	const element = {} as HTMLElement;
+	const confirm = () => open.mock.calls[0][1].data.onSelect();
+	const remove = () => confirmRemoveGroupValue('a', 'Anna & Co. <team>', 'Assignee', () => values, write, element);
 
 	beforeEach(() => {
 		vi.clearAllMocks();
 		values = [ 'a', 'b' ];
 		vi.stubGlobal('U', { String: UtilString });
-		vi.stubGlobal('S', { Popup: { open } });
+		vi.stubGlobal('S', { Menu: { open } });
 		vi.stubGlobal('Preview', { toastShow });
 		vi.stubGlobal('translate', (key: string) => english[key]);
 	});
 
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('uses a native confirmation with the exact escaped name and property, with no writes before confirmation or on cancellation', () => {
+	it('opens one native select action at the remove button with the escaped label and full tooltip', () => {
 		remove();
-		expect(open).toHaveBeenCalledWith('confirm', { data: expect.objectContaining({
-			title: 'Remove “Anna &amp; Co. &lt;team&gt;” from “Assignee”?',
-			textConfirm: 'Remove',
-		}) });
-		open.mock.calls[0][1].data.onCancel?.();
+		const name = 'Remove “Anna &amp; Co. &lt;team&gt;”';
+		expect(open).toHaveBeenCalledWith('select', {
+			className: 'groupLinkActions removeGroupValueAction',
+			element,
+			data: expect.objectContaining({
+				options: [ { id: 'remove', name, iconParam: { name: 'menu/action/remove' }, tooltipParam: { text: name } } ],
+				noVirtualisation: true,
+			}),
+		});
 		expect(write).not.toHaveBeenCalled();
 	});
 
-	it('uses the localized Russian removal action and value and property labels', () => {
+	it('uses the localized Russian removal action and value name', () => {
 		vi.stubGlobal('translate', (key: string) => russian[key]);
-		confirmRemoveGroupValue('a', 'Анна', 'Исполнитель', () => values, write);
-		expect(open).toHaveBeenCalledWith('confirm', { data: expect.objectContaining({
-			title: 'Убрать «Анна» из свойства «Исполнитель»?',
-			textConfirm: 'Убрать',
-		}) });
+		confirmRemoveGroupValue('a', 'Анна', 'Исполнитель', () => values, write, element);
+		expect(open.mock.calls[0][1].data.options[0].name).toBe('Убрать «Анна»');
+	});
+
+	it('falls back to the property name when the group value has no resolved name', () => {
+		confirmRemoveGroupValue('a', '', 'Assignee', () => values, write, element);
+		expect(open.mock.calls[0][1].data.options[0].name).toBe('Remove “Assignee”');
 	});
 
 	it('removes just the confirmed value, retaining other live values added while the popup was open', () => {
