@@ -27,12 +27,27 @@ const groups = {
   ]
 };
 const groupNames = {none: 'None', assignee: 'Assignee', status: 'Status'};
+const propertyRows = [
+  {id: 'name', name: 'Name'},
+  {id: 'status', name: 'Status'},
+  {id: 'priority', name: 'Priority'},
+  {id: 'assignee', name: 'Assignee'},
+  {id: 'date', name: 'Date'},
+  {id: 'description', name: 'Description'}
+];
+const defaultProperties = ['status', 'priority', 'assignee'];
+const priorities = [
+  {name: 'High', color: 'red'},
+  {name: 'Medium', color: 'yellow'},
+  {name: 'Low', color: 'grey'}
+];
 const views = ['Calendar', 'Planning'];
 const state = Object.fromEntries(views.map(view => {
   let stored = {};
   try { stored = JSON.parse(localStorage.getItem('calendar-week-preview.' + view) || '{}'); } catch {}
   return [view, {display: stored.display === 'week' ? 'week' : 'month',
-    group: groups[stored.group] ? stored.group : 'none', hideIcon: !!stored.hideIcon}];
+    group: groups[stored.group] ? stored.group : 'none', hideIcon: !!stored.hideIcon,
+    properties: Array.isArray(stored.properties) ? stored.properties.filter(id => propertyRows.some(row => row.id === id && id !== 'name')) : [...defaultProperties]}];
 }));
 let view = views[0];
 let cursor = new Date(today);
@@ -44,6 +59,13 @@ let dayPopup = null;
 let recordId = 0;
 const assignments = ['alex', 'sam', 'jordan', 'alex', 'unassigned', 'sam'];
 const statuses = ['progress', 'todo', 'done', 'todo', 'progress', 'todo'];
+const descriptions = [
+  'Confirm the scope and next steps with the team.',
+  'Check the latest project documents and comments.',
+  'Collect feedback and record action items.',
+  'Prepare the latest revision for review.',
+  'Coordinate the schedule with project milestones.'
+];
 const seed = [
   [-8, 'Review project scope', 'Archive estimates'],
   [-6, 'Design review', 'Update brief', 'Review references'],
@@ -72,8 +94,10 @@ let records = [];
 for (const [offset, ...titles] of seed) {
   for (const [index, title] of titles.entries()) {
     const assignee = assignments[(index + Math.abs(offset)) % assignments.length];
-    const status = statuses[(index + Math.abs(offset)) % statuses.length];
-    records.push({id: ++recordId, date: dateKey(addDays(today, offset)), title, assignee, status});
+    const status = statuses[(index + Math.abs(offset) * 2) % statuses.length];
+    records.push({id: ++recordId, date: dateKey(addDays(today, offset)), title, assignee, status,
+      priority: priorities[(index + Math.abs(offset)) % priorities.length].name,
+      description: descriptions[(index + Math.abs(offset)) % descriptions.length]});
   }
 }
 
@@ -118,8 +142,62 @@ function recordsFor(date, group) {
     record.title.toLowerCase().includes(search.toLowerCase()));
   return sortNames ? visible.sort((a,b) => a.title.localeCompare(b.title)) : visible;
 }
+function tagValue(value, color) {
+  const tag = el('span', 'tagItem isSelect isSmall textColor-' + color);
+  tag.append(el('span', 'inner', value));
+  return tag;
+}
+function propertyValue(record, key) {
+  const cell = el('div', 'cellContent property-value property-' + key);
+  cell.dataset.property = key;
+  const property = propertyRows.find(row => row.id === key);
+  cell.title = property.name;
+  switch (key) {
+    case 'status': {
+      const status = groups.status.find(item => item.id === record.status);
+      cell.setAttribute('aria-label', property.name + ': ' + status.name);
+      cell.append(tagValue(status.name, status.color === 'green' ? 'lime' : status.color));
+      break;
+    }
+    case 'priority': {
+      const priority = priorities.find(item => item.name === record.priority);
+      if (!priority) return null;
+      cell.setAttribute('aria-label', property.name + ': ' + priority.name);
+      cell.append(tagValue(priority.name, priority.color));
+      break;
+    }
+    case 'assignee': {
+      const assignee = groups.assignee.find(item => item.id === record.assignee);
+      if (!assignee || !assignee.initials) return null;
+      cell.setAttribute('aria-label', property.name + ': ' + assignee.name);
+      cell.append(el('span', 'avatar ' + assignee.color, assignee.initials), el('span', 'property-name', assignee.name));
+      break;
+    }
+    case 'date': {
+      const date = new Date(record.date + 'T12:00:00');
+      const value = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      cell.setAttribute('aria-label', property.name + ': ' + value);
+      cell.textContent = value;
+      break;
+    }
+    case 'description':
+      if (!record.description) return null;
+      cell.textContent = record.description;
+      break;
+  }
+  return cell;
+}
 function recordElement(record) {
   const row = el('div', 'record');
+  const weekly = config().display === 'week';
+  let title = row;
+  if (weekly) {
+    row.classList.add('card');
+    title = el('div', 'cellContent isName card-title');
+    const content = el('div','cardContent');
+    content.append(title);
+    row.append(content);
+  }
   if (!config().hideIcon) {
     const done = record.status === 'done';
     const check = iconButton(done ? 'checked' : 'unchecked', 'task', () => {
@@ -129,20 +207,30 @@ function recordElement(record) {
     }, record.title);
     check.setAttribute('role','checkbox');
     check.setAttribute('aria-checked', String(done));
-    row.append(check);
+    title.append(check);
   }
   const name = button('name', record.title, () => {
     const next = prompt('Object name', record.title);
     if (next !== null && next.trim()) { record.title = next.trim(); render(); closeMenus(); }
   });
   name.title = record.title;
-  row.append(name);
+  title.append(name);
+  if (weekly) {
+    const properties = el('div', 'card-properties');
+    for (const {id} of propertyRows) {
+      if (!config().properties.includes(id)) continue;
+      const cell = propertyValue(record, id);
+      if (cell) properties.append(cell);
+    }
+    if (properties.childElementCount) row.firstChild.append(properties);
+  }
   return row;
 }
 function addRecord(date, group = {id: 'all'}) {
   const title = prompt('New object');
   if (!title || !title.trim()) return;
-  const record = {id: ++recordId, date: dateKey(date), title: title.trim(), assignee: 'unassigned', status: 'todo'};
+  const record = {id: ++recordId, date: dateKey(date), title: title.trim(), assignee: 'unassigned', status: 'todo',
+    priority: 'Medium', description: ''};
   if (effectiveGroup() !== 'none' && group.id !== 'all') record[effectiveGroup()] = group.id;
   records.push(record);
   closeMenus();
@@ -168,7 +256,7 @@ function dayElement(date, group, index) {
   }
   const items = el('div','items');
   const visible = recordsFor(date, group);
-  const limit = config().display === 'week' ? 8 : 4;
+  const limit = config().display === 'week' && !config().properties.length ? 8 : 4;
   visible.slice(0, limit).forEach(record => items.append(recordElement(record)));
   if (visible.length > limit) {
     const remaining = visible.length - limit;
@@ -201,6 +289,7 @@ function render() {
     return cell;
   }));
   $('#calendar').classList.toggle('week',weekly);
+  $('#calendar').classList.toggle('rich-cards',weekly && config().properties.length > 0);
   $('#calendar').classList.toggle('grouped',grouped);
   $('#monthSelector').value = cursor.getMonth();
   $('#yearSelector').value = cursor.getFullYear();
@@ -208,15 +297,8 @@ function render() {
   $('#weekRange').hidden = !weekly;
   for (const group of groups[effectiveGroup()]) {
     if (grouped) body.append(groupLabel(group));
-    let rowHeight;
-    if (grouped && weekly) {
-      const maxRecords = Math.max(...Array.from({ length: 7 }, (_, i) => recordsFor(addDays(start, i), group).length));
-      rowHeight = Math.max(94, Math.min(9, maxRecords) * 20 + 18);
-    }
     for (let date = start, index = 0; date <= end; date = addDays(date,1), index++) {
-      const day = dayElement(date,group,index);
-      if (rowHeight) day.style.height = rowHeight + 'px';
-      body.append(day);
+      body.append(dayElement(date,group,index));
     }
   }
   $$('.viewItem').forEach(item => {
@@ -285,7 +367,11 @@ function openSettings(stage = 'settings') {
     panel.append(title);
     const section = el('div','section');
     section.append(menuItem('Layout','Calendar',() => openSettings('layout')));
-    section.append(menuItem('Properties','Name, Date',() => openOptions('Date Property',section.lastChild,[['Date','Date']], 'Date',()=>{})));
+    const visibleProperties = ['Name', ...propertyRows.filter(row => config().properties.includes(row.id)).map(row => row.name)];
+    const caption = config().display === 'week' ? visibleProperties.slice(0,2).join(', ') + (visibleProperties.length > 2 ? ' +' + (visibleProperties.length-2) : '') : 'Name, Date';
+    const propertyOption = menuItem('Properties',caption,() => openSettings('properties'));
+    propertyOption.id = 'propertiesOption';
+    section.append(propertyOption);
     panel.append(section);
     const tools = el('div','section');
     tools.append(menuItem('Filter',hideDone ? '1 applied' : '',() => openFilter(tools.firstChild)));
@@ -299,6 +385,35 @@ function openSettings(stage = 'settings') {
       actions.append(item);
     }
     panel.append(actions);
+  } else if (stage === 'properties') {
+    panel.append(menuHeading('Properties', () => openSettings()));
+    const section = el('div','section properties-list');
+    for (const property of propertyRows) {
+      const isName = property.id === 'name';
+      const visible = isName || config().properties.includes(property.id);
+      const row = button('item property-option', '', () => {
+        if (isName) return;
+        if (visible) config().properties = config().properties.filter(id => id !== property.id);
+        else config().properties.push(property.id);
+        persist();
+        render();
+        openSettings('properties');
+      }, property.name);
+      row.id = 'property-' + property.id;
+      const drag = el('span','icon property-dnd');
+      drag.innerHTML = icon('property-dnd');
+      const propertyIcon = el('span','icon');
+      propertyIcon.innerHTML = icon('relation-' + property.id);
+      row.append(drag, propertyIcon, el('span','name',property.name));
+      if (isName) row.disabled = true;
+      else {
+        row.setAttribute('role','switch');
+        row.setAttribute('aria-checked',String(visible));
+        row.append(el('span','switch' + (visible ? ' on' : '')));
+      }
+      section.append(row);
+    }
+    panel.append(section);
   } else {
     panel.append(menuHeading('Layout', () => openSettings()));
     const layouts = el('div','layouts');
@@ -335,7 +450,7 @@ function openSettings(stage = 'settings') {
     section.append(show);
     panel.append(section);
   }
-  panel.setAttribute('aria-label',stage === 'settings' ? 'View settings' : 'Layout');
+  panel.setAttribute('aria-label',stage === 'settings' ? 'View settings' : stage === 'properties' ? 'Properties' : 'Layout');
   placeMenu(panel,anchor.bottom + 5,anchor.right - 360);
 }
 function openOptions(title, anchor, options, value, select) {
@@ -410,3 +525,4 @@ if (params.get('menu') === 'display' || params.get('menu') === 'group') {
   openSettings('layout');
   $(params.get('menu') === 'display' ? '#displayOption' : '#groupOption').click();
 }
+if (params.get('menu') === 'properties') openSettings('properties');

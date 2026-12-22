@@ -68,12 +68,14 @@ h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; let
 .viewCalendar .table > .head .item { font-size: 12px; line-height: 18px; letter-spacing: 0; text-align: right; padding: 2px 10px; border-right: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); }
 .viewCalendar .body { border-bottom: 1px solid var(--color-shape-secondary); }
 .day { display: flex; flex-flow: column; text-align: left; vertical-align: top; border-right: 1px solid var(--color-shape-secondary); border-top: 1px solid var(--color-shape-secondary); padding: 6px 4px; height: 136px; position: relative; }
-.week .day { height: 280px; }
+.week .day { height: auto; min-height: 280px; }
 .group-label { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; height: 38px; padding: 7px 10px; font-size: 14px; font-weight: 600; border-right: 1px solid var(--color-shape-secondary); border-top: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); }
 .group-label:first-child { border-top: 0; }
-.grouped.week .day { height: 210px; padding-bottom: 2px; }
+.grouped.week .day { min-height: 94px; padding-bottom: 6px; }
 .grouped.week .day .head { position: absolute; top: 4px; right: 4px; z-index: 1; }
-.grouped.week .day .items { padding-right: 24px; }
+.grouped.week .day .items { padding-right: 0; }
+.grouped.week .day .record.card:first-child .card-title { padding-right: 20px; }
+.week .day .items { overflow: visible; }
 .grouped .column-date { font-size: 16px; line-height: 24px; letter-spacing: -.2px; font-weight: 400; }
 .grouped .column-date .inner { display: inline-block; }
 .grouped .column-date.active .inner { color: var(--color-text-inversion); background: var(--color-system-accent-100); border-radius: 12px; min-width: 24px; text-align: center; padding: 0 8px; }
@@ -103,6 +105,33 @@ h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; let
 .task[aria-checked=true] svg { color: var(--color-control-accent); }
 .record.more { display: block; width: 100%; text-align: left; color: var(--color-text-secondary); }
 
+/* Adapt the existing Board/Gallery card (cardContent/inner and cellContent)
+   to one-seventh of a calendar row. The name and property treatments follow
+   block/dataview/view/common.scss; selection tags follow component/tag.scss. */
+.record.card { display: block; padding: 0; margin: 0 0 6px; border-radius: 8px; }
+.record.card:hover { background: transparent; }
+.cardContent { background: var(--color-bg-primary); border: 1px solid var(--color-shape-highlight-medium); border-radius: 8px; box-shadow: 0 0 4px rgba(0,0,0,.05); padding: 8px; transition: border-color .15s ease; }
+.record.card:hover .cardContent { border-color: var(--color-shape-secondary); }
+.card-title { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.card-title .task { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
+.card-title .task svg { width: 20px; height: 20px; }
+.record.card .name { font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.12px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.card-properties { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.property-value { display: flex; align-items: center; min-width: 0; max-width: 100%; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
+.property-value .property-name { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.property-assignee, .property-date, .property-description { flex-basis: 100%; }
+.property-assignee { gap: 4px; }
+.property-assignee .avatar { width: 16px; height: 16px; line-height: 16px; flex-shrink: 0; font-size: 7px; }
+.property-description { color: var(--color-text-primary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tagItem { display: inline-flex; align-items: center; line-height: 20px; height: 20px; border-radius: 10px; white-space: nowrap; padding: 0 6px; max-width: 100%; }
+.tagItem .inner { overflow: hidden; text-overflow: ellipsis; }
+.tagItem.isSelect { border: 1px solid var(--color-shape-secondary); background: var(--color-bg-primary); }
+.tagItem.textColor-grey { color: #a8a8a8; }
+.tagItem.textColor-yellow { color: #ecd91a; }
+.tagItem.textColor-orange { color: #f0a820; }
+.tagItem.textColor-red { color: #f25040; }
+.tagItem.textColor-lime { color: #4ecc4e; }
+
 /* Existing View Settings and Layout menu geometry (scss/menu/common.scss and
    scss/menu/dataview/view.scss). The Display row uses the same item pattern. */
 .menu { position: fixed; z-index: 20; width: 360px; padding: 8px 0; background: var(--color-bg-primary); border-radius: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 20%), inset 0 0 0 1px var(--color-shape-secondary); }
@@ -128,12 +157,18 @@ h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; let
 .switch::after { content: ""; position: absolute; width: 12px; height: 12px; top: 2px; left: 2px; background: #fff; border-radius: 50%; }
 .switch.on { background: var(--color-system-accent-100); }
 .switch.on::after { left: 14px; }
+.properties-list .item { padding: 4px 8px; gap: 6px; }
+.properties-list .name { flex: 1; }
+.properties-list .property-dnd { color: var(--color-control-active); }
+.properties-list .item:disabled:hover { background: transparent; }
+.properties-list .item .switch { margin-left: auto; flex-shrink: 0; }
 .sub-menu { width: 224px; z-index: 21; }
 .sub-menu .check { font-size: 15px; color: var(--color-control-accent); width: 20px; text-align: center; }
 .day-menu { padding: 8px 4px 0; z-index: 22; }
 .day-menu .day-title { text-align: right; padding: 0 8px; font-size: 16px; line-height: 24px; }
 .day-menu .records { max-height: 250px; overflow-y: auto; padding: 4px 0; }
 .day-menu .record { padding: 0 8px; }
+.day-menu .record.card { padding: 0 4px; }
 .day-menu .new-object { color: var(--color-text-secondary); padding: 4px 8px 8px; text-align: left; font-size: 12px; }
 @media (max-width: 620px) {
   .blocks { padding: 26px 8px; }
