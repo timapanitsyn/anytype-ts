@@ -192,10 +192,14 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 
 	const items = getItems();
 
-	// Subscriptions
-	items.forEach((item: any) => {
-		const object = S.Detail.get(subId, item.id, [ view.groupRelationKey ]);
-	});
+	// Each multi-value card observes its own relation. Membership is provided
+	// by the column subscription, so observing all cards here would re-render
+	// the entire column when any individual relation value changes.
+	if (!isMultiValueGroup) {
+		items.forEach((item: any) => {
+			S.Detail.get(subId, item.id, [ view.groupRelationKey ]);
+		});
+	};
 
 	useEffect(() => {
 		mounted.current = true;

@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useRef, useImperativeHandle, useState } from 'react';
+import React, { forwardRef, useEffect, useRef, useImperativeHandle, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { arrayMove } from '@dnd-kit/sortable';
 
@@ -6,8 +6,10 @@ import raf from 'raf';
 import { StickyScrollbar } from 'Component';
 import Empty from '../empty';
 import Column from './board/column';
+import { BoardScrollSync } from './board/scroll';
 import { cardInstanceId, boardSelectionId, getBoardSelection, changeLinks, insertAtEdge, LinkAction } from './board/drag';
 import { confirmRemoveGroupValue } from './board/remove';
+import { openGroupLinkActionMenu } from './board/groupLinkMenu';
 import { canWrite } from './calendar/week';
 import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
 import * as I from 'Interface';
@@ -23,6 +25,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const view = getView();
 	const relation = S.Record.getRelationByKey(view.groupRelationKey);
 	const isMultiValueGroup = isMultiValueBoardFormat(relation?.format);
+	const scrollSync = useMemo(() => isMultiValueGroup ? new BoardScrollSync() : undefined, [ isMultiValueGroup ]);
 	const getCardId = (groupId: string, recordId: string) => isMultiValueGroup ? cardInstanceId(groupId, recordId) : recordId;
 	const cn = [ 'viewContent', className ];
 	const nodeRef = useRef(null);
@@ -48,6 +51,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const revealOnDrag = useRef(false);
 	const emptyHiddenForDrag = useRef<boolean>(null);
 	const scrollFrame = useRef(0);
+	const lastGeometry = useRef('');
 	const ox = useRef(0);
 	const columnRefs = useRef(new Map());
 	const selectedRecordIds = useRef<string[]>([]);
@@ -55,21 +59,24 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
 	useEffect(() => {
 		active.current = true;
-		resize();
+		if (!isMultiValueGroup) resize();
 		rebind();
 
 		return () => {
 			active.current = false;
 			Dataview.releaseBoardGroups(rootId, block.id);
 			unbind();
+			if (scrollFrame.current) raf.cancel(scrollFrame.current);
 			columnRefs.current.clear();
 			cache.current = {};
 		};
 	}, []);
 
 	useEffect(() => {
-		resize();
-		U.Dom.triggerResizeEditor(isPopup);
+		// Group discovery and card metadata can render the board repeatedly. Only
+		// broadcast an editor-wide resize if the horizontal geometry changed.
+		const changed = resize();
+		if (changed || !isMultiValueGroup) U.Dom.triggerResizeEditor(isPopup);
 
 		const selection = S.Common.getRef('selectionProvider');
 		const ids = selection?.get(I.SelectType.Record) || [];
@@ -976,20 +983,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		};
 		const el = U.Dom.select(`#record-${U.Common.esc(target.id)}`, nodeRef.current);
 		if (!el) return;
-		const options = [
-			{ id: 'move', action: 'move', name: translate('blockDataviewBoardMoveHere'), iconParam: { name: 'menu/action/move' }, disabled: !valid('move') },
-			{ id: 'addLink', action: 'add', name: translate('blockDataviewBoardAddHere'), iconParam: { name: 'plus/menu' }, disabled: !valid('add') },
-		];
-		S.Menu.open('select', {
-			className: 'groupLinkActions',
-			element: el,
-			offsetY: before ? -el.offsetHeight : 0,
-			data: {
-				options,
-				noVirtualisation: true,
-				onSelect: (e: any, item: any) => commit(item.action as LinkAction),
-			},
-		});
+		openGroupLinkActionMenu(el, before, valid, commit);
 	};
 
 	const onScrollView = () => {
@@ -1027,11 +1021,26 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		const node = nodeRef.current;
 		const scroll = scrollRef.current;
 		const viewEl = U.Dom.select('.viewContent', node);
+		if (!scroll || !viewEl) {
+			lastGeometry.current = '';
+			return false;
+		};
 		const container = U.Dom.getPageContainer(isPopup);
 		const cw = container?.clientWidth ?? 0;
 		const size = J.Size.dataview.board;
 		const groups = getVisibleGroups();
-		const width = groups.length * (size.card + size.margin) - size.margin;
+		const groupWidth = groups.length * (size.card + size.margin) - size.margin;
+		const width = isMultiValueGroup ? Math.max(0, groupWidth) : groupWidth;
+		const inlineLayout = isInline && parent && (parent.isPage() || parent.isLayoutDiv());
+		const wrapper = inlineLayout ? U.Dom.select('#editorWrapper', container) : null;
+		const ww = inlineLayout ? (getWrapperWidth ? getWrapperWidth() : U.Dom.contentWidth(wrapper)) : 0;
+		if (isMultiValueGroup) {
+			const geometry = JSON.stringify([ isInline, !!inlineLayout, cw, ww, width ]);
+			if (lastGeometry.current === geometry) return false;
+			lastGeometry.current = geometry;
+		} else {
+			lastGeometry.current = '';
+		};
 
 		if (!isInline) {
 			const mw = cw - PADDING * 2;
@@ -1054,9 +1063,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 				trackWidth: vw,
 			});
 		} else
-		if (parent && (parent.isPage() || parent.isLayoutDiv())) {
-			const wrapper = U.Dom.select('#editorWrapper', container);
-			const ww = getWrapperWidth ? getWrapperWidth() : U.Dom.contentWidth(wrapper);
+		if (inlineLayout) {
 			const margin = Math.max(0, (cw - ww) / 2);
 			const vw = width + margin + 2;
 
@@ -1067,16 +1074,21 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 				U.Dom.css(viewEl, { width: `${vw}px` });
 			};
 
+			// Use the browser's actual overflow. The main viewport has page-side
+			// padding that the inline sticky viewport does not have.
+			const overflow = isMultiValueGroup ? Math.max(0, scroll.scrollWidth - scroll.clientWidth) : vw + margin - cw;
 			stickyScrollRef.current?.resize({
 				width: ww,
 				left: 0,
 				paddingLeft: 0,
-				display: (vw + margin) <= cw ? 'none' : '',
-				trackWidth: vw,
+				display: overflow > 0 ? '' : 'none',
+				trackWidth: isMultiValueGroup ? ww + overflow : vw,
 			});
 		} else {
 			stickyScrollRef.current?.resize({ display: 'none' });
 		};
+		if (isMultiValueGroup) onScrollHorizontal();
+		return true;
 	};
 
 	if (!relation) {
@@ -1126,7 +1138,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 					</div>
 				</div>
 			</div>
-			<StickyScrollbar ref={stickyScrollRef} />
+			<StickyScrollbar ref={stickyScrollRef} scrollSync={scrollSync} />
 		</div>
 	);	
 

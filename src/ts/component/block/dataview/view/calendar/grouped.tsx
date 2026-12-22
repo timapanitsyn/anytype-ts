@@ -3,8 +3,9 @@ import { Cell, DropTarget, Icon, IconObject, LoadMore, ObjectName } from 'Compon
 import * as I from 'Interface';
 import WeekCard from './weekCard';
 import { LinkAction } from '../board/drag';
-import { pendingWeekRecords, readWeekDrag, sameValues, sameWeekDrag, timestampDay, weekDragIdsMatch, weekDropDate, weekDropLinks, WeekTarget } from './weekDrag';
+import { getWeekDragPreview, pendingWeekRecords, readWeekDrag, sameValues, sameWeekDrag, timestampDay, weekDragIdsMatch, weekDropDate, weekDropLinks, WeekTarget } from './weekDrag';
 import { confirmRemoveGroupValue } from '../board/remove';
+import { openGroupLinkActionMenu } from '../board/groupLinkMenu';
 import { calendarDayFilters, calendarQueryOptions, canWrite, Day, dayKey, dropTimestamp, isNoDateDay, NO_DATE_DAY, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget, WEEK_LIMIT, WEEK_MAX } from './week';
 
 type CalendarDates = ReturnType<typeof U.Date.getCalendarMonth>;
@@ -248,13 +249,8 @@ const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
 			notify('blockDataviewBoardDropConflict');
 			return;
 		};
-		const targets = new Map(captured.map(it => [ it.id, it.targets[0] ]));
 		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, captured.map(it => it.id), {
-			getNode: () => node,
-			getRecordNode: (id: string) => {
-				const target = targets.get(id);
-				return id == record.id ? node : target && U.Dom.get(`record-${weekTarget(scope, target.day, target.lane, id, target.subscriptionId)}`);
-			},
+			...getWeekDragPreview(scope, captured, record.id, node),
 			onRecordDrop: (targetId: string, ids: string[], position: I.BlockPosition) => {
 				const destination = parseWeekTarget(scope, targetId);
 				if (!destination || !weekDragIdsMatch(captured, ids)) return;
@@ -312,20 +308,7 @@ const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
 				};
 				const anchor = destination.record ? U.Dom.get(`record-${targetId}`) : U.Dom.get(`week-cell-${weekTarget(scope, destination.day, destination.lane, '', destinationSubId)}`);
 				if (!anchor) return;
-				const options = [
-					{ id: 'move', action: 'move', name: translate('blockDataviewBoardMoveHere'), iconParam: { name: 'menu/action/move' }, disabled: !plan('move') },
-					{ id: 'addLink', action: 'add', name: translate('blockDataviewBoardAddHere'), iconParam: { name: 'plus/menu' }, disabled: !plan('add') },
-				];
-				S.Menu.open('select', {
-					className: 'groupLinkActions',
-					element: anchor,
-					offsetY: position == I.BlockPosition.Top ? -anchor.offsetHeight : 0,
-					data: {
-						options,
-						noVirtualisation: true,
-						onSelect: (e: any, item: any) => apply(item.action as LinkAction),
-					},
-				});
+				openGroupLinkActionMenu(anchor, position == I.BlockPosition.Top, action => !!plan(action), apply);
 			},
 		});
 	};
@@ -371,7 +354,7 @@ const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
 			</div>}
 			{visibleLanes.map(lane => (
 				<section className="weekGroup" key={lane.value}>
-					{!emptyWeek && <div className="laneHeader"><Label lane={lane} /></div>}
+					{!emptyWeek && <div className="laneHeader"><div className="laneLabel"><Label lane={lane} /></div></div>}
 					<div className="laneDays">
 						{visibleDays.map(day => {
 							const key = dayKey(day);

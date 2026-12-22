@@ -43,8 +43,6 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const days = U.Date.getWeekDays().filter(day => !week || preferences.showWeekends || day.id < 6);
 	const weekColumns = week ? ({
 		'--calendar-week-columns': visibleDates.length,
-		'--calendar-week-nodate-width': showNoDate ? (noDateCollapsed ? '36px' : '180px') : '0px',
-		'--calendar-week-weekend-rail-width': weekendsCollapsed ? '36px' : '0px',
 	} as React.CSSProperties) : undefined;
 	const onNoDateCount = useCallback((count: number) => setNoDateCount({ scope: weekInstanceId, count }), [ weekInstanceId ]);
 	const noDateToggleLabel = translate(noDateCollapsed ? 'blockDataviewCalendarExpandNoDate' : 'blockDataviewCalendarCollapseNoDate');
@@ -97,7 +95,7 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		<button type="button" ref={weekendToggleRef} className="weekendToggle" aria-expanded={!weekendsCollapsed}
 			aria-label={weekendToggleLabel} title={weekendToggleLabel}
 			onMouseDown={e => e.stopPropagation()} onClick={onToggleWeekends}>
-			<Icon name="arrow/doubleChevron" size={20} />
+			<Icon name="arrow/doubleChevron" size={24} />
 		</button>
 	);
 
@@ -330,7 +328,7 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 											e.stopPropagation();
 											writeCalendarPreferences(preferenceKey, { noDateCollapsed: !noDateCollapsed });
 										}}>
-										<Icon name="arrow/doubleChevron" size={20} />
+										<Icon name="arrow/doubleChevron" size={24} />
 									</button>
 									<span className="noDateLabel">
 										{translate('blockDataviewCalendarNoDate')}

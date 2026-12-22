@@ -1,5 +1,5 @@
 import { changeLinks, LinkAction } from '../board/drag';
-import { Day, dayKey, isNoDateDay, NO_DATE_DAY, parseWeekTarget } from './week';
+import { Day, dayKey, isNoDateDay, NO_DATE_DAY, parseWeekTarget, weekTarget } from './week';
 
 export type WeekTarget = NonNullable<ReturnType<typeof parseWeekTarget>>;
 
@@ -40,6 +40,20 @@ export function readWeekDrag (scope: string, selected: string[], read: (target: 
 		};
 	};
 	return records.size ? Array.from(records.values()) : null;
+};
+
+export function getWeekDragPreview (scope: string, records: WeekDragRecord[], grabbedId: string, node: HTMLElement): {
+	getNode: () => HTMLElement;
+	getRecordNode: (id: string) => HTMLElement | null | undefined;
+} {
+	const targets = new Map(records.map(it => [ it.id, it.targets[0] ]));
+	return {
+		getNode: () => node,
+		getRecordNode: (id: string) => {
+			const target = targets.get(id);
+			return id == grabbedId ? node : target && U.Dom.get(`record-${weekTarget(scope, target.day, target.lane, id, target.subscriptionId)}`);
+		},
+	};
 };
 
 export function sameValues (a: string[], b: string[]) {

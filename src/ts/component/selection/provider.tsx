@@ -360,6 +360,12 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	};
 	
 	const onMouseUp = (e: any) => {
+		if (e.type == 'blur' && (inlineScope.current || weekScope.current)) {
+			// Losing window focus is not a click on a record or a change to the current selection.
+			scrollOnMove.onMouseUp(true);
+			clearState();
+			return;
+		};
 		if (weekCardPress.current && (e.shiftKey || e.altKey || keyboard.isCmd(e))) {
 			const clicked = getMouseTarget(e.target as HTMLElement);
 			const id = clicked?.getAttribute('data-id');

@@ -96,7 +96,7 @@
 				}
 
 				.cardContent > .inner { position: relative; }
-				.removeFromColumn { position: absolute; top: 16px; right: 16px; z-index: 3; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); visibility: hidden; }
+				.removeFromColumn { position: absolute; top: 16px; right: 6px; z-index: 3; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); visibility: hidden; }
 				&.withCover .removeFromColumn { top: 12px; }
 				&:hover .removeFromColumn, &:has(.selectionTarget.isSelectionSelected) .removeFromColumn { visibility: visible; }
 				&:has(.removeFromColumn) .cellContent.isName { padding-right: 24px; }

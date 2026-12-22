@@ -924,7 +924,6 @@
 	"blockDataviewBoardMoveHere": "Move",
 	"blockDataviewBoardAddHere": "Add",
 	"blockDataviewBoardRemoveFromColumn": "Remove from column",
-	"blockDataviewRemoveGroupValueConfirm": "Remove “%s” from “%s”?",
 	"blockDataviewRemoveGroupValueAction": "Remove “%s”",
 	"blockDataviewRemoveGroupValueConflict": "The card changed or can no longer be edited. Try again.",
 	"blockDataviewBoardDropConflict": "The card changed during the move. Try again.",

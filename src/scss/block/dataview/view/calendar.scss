@@ -104,56 +104,63 @@
 		.calendarWeekScroll::-webkit-scrollbar-thumb { background: var(--color-control-active); border-radius: 5px; }
 		&.isInline .calendarWeekScroll { max-width: 100%; }
 		.viewContent.viewCalendar.calendarWeek {
-			min-width: calc(var(--calendar-week-columns, 7) * 180px + var(--calendar-week-nodate-width, 0px) + var(--calendar-week-weekend-rail-width, 0px));
+			--calendar-week-day-width: 168px;
+			--calendar-week-rail-width: 36px;
+			--calendar-week-nodate-width: 0px;
+			--calendar-week-weekend-rail-width: 0px;
+			min-width: calc(var(--calendar-week-columns, 7) * var(--calendar-week-day-width) + var(--calendar-week-nodate-width) + var(--calendar-week-weekend-rail-width));
 			.table > .head, .table > .body, .weekDateHead, .laneDays {
 				grid-template-columns: repeat(var(--calendar-week-columns, 7), minmax(0, 1fr));
+				align-items: stretch; justify-items: stretch; gap: 0px;
+			}
+			.table > .head > .item {
+				display: flex; align-items: center; justify-content: flex-end; min-height: 29px;
+				border-top: 0px; border-left: 0px;
 			}
 			&.calendarWeekHasNoDate {
+				--calendar-week-nodate-width: var(--calendar-week-day-width);
+				--calendar-week-nodate-background: color-mix(in srgb, var(--color-bg-primary) 40%, var(--color-shape-secondary) 60%);
 				.table > .head, .table > .body, .weekDateHead, .laneDays {
 					grid-template-columns: var(--calendar-week-nodate-width) repeat(var(--calendar-week-columns, 7), minmax(0, 1fr));
 				}
 				.table > .head > .noDate, .day.noDate {
-					position: sticky; left: 0px; background: var(--color-bg-primary); z-index: 4;
+					position: sticky; left: 0px; background: var(--calendar-week-nodate-background); z-index: 4;
 					border-right: 1px solid var(--color-shape-secondary);
 				}
 				.table > .head > .noDate {
 					display: flex; align-items: center; gap: 4px; z-index: 6;
 					padding: 2px 6px; justify-content: flex-start;
 				}
-				.noDateToggle {
-					display: flex; align-items: center; justify-content: center;
-					border: 0px; padding: 0px; background: none; color: var(--color-control-active); cursor: pointer;
-					flex-shrink: 0;
-				}
-				.noDateToggle:hover { background-color: var(--color-shape-highlight-medium); border-radius: 4px; }
-				.noDateToggle:focus-visible { outline: 1px solid var(--color-control-accent); border-radius: 4px; }
 				.noDateToggle .icon { transform: rotate(180deg); }
 			}
 			&.calendarWeekNoDateCollapsed {
+				--calendar-week-nodate-width: var(--calendar-week-rail-width);
 				.table > .head > .noDate {
-					flex-direction: column; justify-content: flex-start; gap: 0px; padding: 2px 0px;
-					min-height: 26px;
+					flex-direction: column; justify-content: center; gap: 0px; padding: 2px 0px;
 				}
 				.noDateToggle .icon { transform: none; }
 				.noDateLabel {
-					position: absolute; top: 26px; left: 7px; writing-mode: vertical-rl;
+					position: absolute; top: calc(100% + 1px); left: 7px; writing-mode: vertical-rl;
 					transform: rotate(180deg); white-space: nowrap; pointer-events: none;
-					background: var(--color-bg-primary); padding: 2px;
+					background: var(--calendar-week-nodate-background); padding: 2px;
 				}
 				.day.noDate > .items, .day.noDate > .head, .day.noDate > .laneAdd { display: none; }
+				.laneLabel { left: calc(var(--calendar-week-nodate-width) + 8px); margin-left: var(--calendar-week-nodate-width); }
 			}
 
-			.weekendToggle {
-				display: flex; align-items: center; justify-content: center;
-				border: 0px; padding: 0px; background: none; color: var(--color-control-active); cursor: pointer;
+			.noDateToggle, .weekendToggle {
+				display: flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+				border: 0px; padding: 0px; background: var(--color-shape-highlight-light); border-radius: 4px; cursor: pointer;
 				flex-shrink: 0;
 			}
-			.weekendToggle:hover { background-color: var(--color-shape-highlight-medium); border-radius: 4px; }
-			.weekendToggle:focus-visible { outline: 1px solid var(--color-control-accent); border-radius: 4px; }
+			.table > .head :is(.noDateToggle, .weekendToggle) .icon { opacity: 1; color: var(--color-text-secondary); }
+			.noDateToggle:hover, .weekendToggle:hover { background-color: var(--color-shape-highlight-medium); }
+			.noDateToggle:focus-visible, .weekendToggle:focus-visible { outline: 1px solid var(--color-control-accent); }
 			.table > .head > .weekendHeading {
 				display: flex; align-items: center; justify-content: space-between; padding-left: 4px;
 			}
 			&.calendarWeekWeekendsCollapsed {
+				--calendar-week-weekend-rail-width: var(--calendar-week-rail-width);
 				.table > .head, .table > .body, .weekDateHead, .laneDays {
 					grid-template-columns: repeat(var(--calendar-week-columns, 5), minmax(0, 1fr)) var(--calendar-week-weekend-rail-width);
 				}
@@ -170,8 +177,7 @@
 			}
 
 			.table { border: 0px; }
-			.table > .head .item { border-top: 0px; border-left: 0px; }
-			.table > .head .item:last-child { border-right: 0px; }
+			.table > .head > .item:last-child { border-right: 0px; }
 			.table > .body { border: 0px; flex-grow: 1; }
 			.weekDateHead, .laneDays { display: grid; }
 			.weekDateHead { flex-shrink: 0; }
@@ -179,7 +185,7 @@
 			.weekDateHead .day .number { cursor: pointer; }
 			.day { height: auto; min-height: 104px; min-width: 0; border-top: 0px; border-bottom: 0px; border-left: 0px; padding: 4px; }
 			.table > .body > .day > .head { margin-bottom: 4px; }
-			.day:last-child { border-right: 0px; }
+			&:not(.calendarWeekWeekendsCollapsed) .day:last-child { border-right: 0px; }
 			.day.weekend { background-color: var(--color-shape-highlight-light); }
 			.items { display: flex; flex-direction: column; min-width: 0px; }
 			.items > .weekEmptyTarget { min-height: 20px; flex-grow: 1; height: auto; width: 100%; }
@@ -219,6 +225,7 @@
 			.weekGroup:last-of-type { flex: 1 0 auto; }
 			.weekGroup:last-of-type .laneDays { flex: 1 0 auto; }
 			.laneHeader { border-top: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); height: 32px; flex-shrink: 0; display: flex; align-items: center; padding: 4px 8px; min-width: 0px; }
+			.laneLabel { position: sticky; left: 8px; display: flex; align-items: center; min-width: 0px; max-width: 100%; background: var(--color-bg-primary); }
 			.laneHeader .cellContent { width: auto; max-width: 100%; padding: 0px; }
 			.laneText { @include text-small; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 			.laneObject { display: flex; gap: 4px; align-items: center; min-width: 0px; cursor: pointer; }

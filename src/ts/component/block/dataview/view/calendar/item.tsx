@@ -2,7 +2,7 @@ import React, { forwardRef, useRef, useEffect, useLayoutEffect, useImperativeHan
 import { IconObject, ObjectName, Icon, DropTarget, LoadMore } from 'Component';
 import * as I from 'Interface';
 import WeekCard from './weekCard';
-import { pendingWeekRecords, readWeekDrag, sameWeekDrag, timestampDay, weekDragIdsMatch, weekDropDate, WeekTarget } from './weekDrag';
+import { getWeekDragPreview, pendingWeekRecords, readWeekDrag, sameWeekDrag, timestampDay, weekDragIdsMatch, weekDropDate, WeekTarget } from './weekDrag';
 import { calendarDayFilters, calendarQueryOptions, canWrite, dayKey, dropTimestamp, isActiveWeekDay, isNoDateDay, parseWeekTarget, previewLimit, registerWeekDay, weekKeys, weekScope, weekTarget, monthTarget, parseMonthTarget } from './week';
 
 interface Props extends I.ViewComponent {
@@ -286,13 +286,8 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 			Preview.toastShow({ text: translate('blockDataviewBoardDropConflict') });
 			return;
 		};
-		const targets = new Map(records.map(it => [ it.id, it.targets[0] ]));
 		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, records.map(it => it.id), {
-			getNode: () => node,
-			getRecordNode: (id: string) => {
-				const target = targets.get(id);
-				return id == record.id ? node : target && U.Dom.get(`record-${weekTarget(scope, target.day, target.lane, id, target.subscriptionId)}`);
-			},
+			...getWeekDragPreview(scope, records, record.id, node),
 			onRecordDrop: (targetId: string, ids: string[], position: I.BlockPosition) => {
 				const target = parseWeekTarget(scope, targetId);
 				if (!target || target.lane || !weekDragIdsMatch(records, ids) || !isActiveWeekDay(scope, target.day, target.subscriptionId)) return;

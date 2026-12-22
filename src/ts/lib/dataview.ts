@@ -78,8 +78,17 @@ class Dataview {
 			}, ({ ids, total, groups, colors }) => {
 				if (!active) return;
 				if (isObjectGroup) loadDetails(ids);
-				S.Record.groupsSet(rootId, this.getBoardGroupStoreId(blockId, true), buildObjectBoardGroups(ids, groups, colors));
-				S.Record.metaSet(S.Record.getSubId(rootId, blockId), '', { total });
+				const storeId = this.getBoardGroupStoreId(blockId, true);
+				const next = buildObjectBoardGroups(ids, groups, colors);
+				// Changing the total or another group's card membership does not
+				// require replacing the column list (and re-rendering every card).
+				if (JSON.stringify(S.Record.getGroups(rootId, storeId)) !== JSON.stringify(next)) {
+					S.Record.groupsSet(rootId, storeId, next);
+				};
+				const boardSubId = S.Record.getSubId(rootId, blockId);
+				if (S.Record.getMeta(boardSubId, '').total !== total) {
+					S.Record.metaSet(boardSubId, '', { total });
+				};
 			}, { fireImmediately: true, equals: (a, b) => JSON.stringify(a) == JSON.stringify(b) });
 		});
 	};

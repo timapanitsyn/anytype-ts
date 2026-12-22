@@ -131,12 +131,17 @@ class Focus {
 
 		U.Dom.addClass(node, 'isFocused');
 
-		node.focus({ preventScroll: true });
+		const inlineDataview = node.closest('.block.blockDataview.isInline')?.getAttribute('data-id') == focused;
+		// Restoring the editor position must not steal focus from an input or button in an inline view.
+		if (!inlineDataview || !node.contains(document.activeElement)) {
+			node.focus({ preventScroll: true });
+		};
 
-		// Show selection overlay for non-text blocks.
+		// Inline views keep their editor position without a whole-block keyboard selection overlay.
+		// Other non-text blocks retain their selection overlay.
 		// Must be after node.focus() because the previous text block's
 		// blur handler calls focus.clear() which would remove the class.
-		if (!U.Dom.hasClass(node, 'value')) {
+		if (!inlineDataview && !U.Dom.hasClass(node, 'value')) {
 			const target = U.Dom.get(`selectionTarget-${focused}`);
 			if (target) {
 				U.Dom.addClass(target, 'isKeyboardFocused');

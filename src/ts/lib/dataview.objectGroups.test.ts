@@ -44,6 +44,8 @@ describe('Object board destination details', () => {
 		vi.spyOn(Storage, 'get').mockReturnValue({});
 		vi.stubGlobal('Relation', Relation);
 		vi.stubGlobal('J', { Relation: relationKeys, Constant: { subId: { participant: 'participant' } } });
+		const groupsByStore = new Map<string, any[]>();
+		const totalsBySubId = new Map<string, number>();
 		vi.stubGlobal('S', {
 			Auth: { account: { id: 'account' } },
 			Common: { space: 'space' },
@@ -53,12 +55,13 @@ describe('Object board destination details', () => {
 				getSubId: (...args: string[]) => args.join('-'),
 				getRelationByKey: (key: string) => key == relationKey ? { format: relationFormat } : null,
 				getOption: (id: string) => options.get(id),
-				getGroup: (_rootId: string, storeId: string, id: string) => {
-					const calls = vi.mocked(S.Record.groupsSet).mock.calls.filter(call => call[1] == storeId);
-					return calls[calls.length - 1]?.[2].find(group => group.id == id);
-				},
+				getGroup: (_rootId: string, storeId: string, id: string) => groupsByStore.get(storeId)?.find(group => group.id == id),
+				getGroups: (_rootId: string, storeId: string) => groupsByStore.get(storeId) || [],
+				getMeta: (subId: string) => ({ total: totalsBySubId.get(subId) || 0 }),
 				getRecordIds: () => linkedValues.get().map((_, i) => String(i)),
-				groupsSet: vi.fn(), groupsClear: vi.fn(), metaSet: vi.fn(),
+				groupsSet: vi.fn((_rootId: string, storeId: string, groups: any[]) => groupsByStore.set(storeId, groups)),
+				groupsClear: vi.fn((_rootId: string, storeId: string) => groupsByStore.delete(storeId)),
+				metaSet: vi.fn((subId: string, _blockId: string, meta: { total: number }) => totalsBySubId.set(subId, meta.total)),
 			},
 			Detail: {
 				getRaw: (_subId: string, id: string) => ({ [relationKey]: linkedValues.get()[Number(id)] }),
@@ -200,5 +203,13 @@ describe('Object board destination details', () => {
 		destroyList.mockClear();
 		initial.callback();
 		expect(destroyList).toHaveBeenCalledWith([ initial.param.subId ], true);
+	});
+
+	it('updates the count without replacing identical groups when another card joins an existing group', () => {
+		const groupWrites = vi.mocked(S.Record.groupsSet).mock.calls.length;
+		runInAction(() => linkedValues.set([ ...linkedValues.get(), [ project.id ] ]));
+		expect(S.Record.groupsSet).toHaveBeenCalledTimes(groupWrites);
+		expect(S.Record.metaSet).toHaveBeenLastCalledWith(S.Record.getSubId(rootId, blockId), '', { total: 3 });
+		expect(batches).toHaveLength(1);
 	});
 });

@@ -5,13 +5,16 @@ import * as I from 'Interface';
 interface Props {
 	isInline?: boolean;
 	autoHide?: boolean;
+	scrollSync?: Pick<typeof U.StickyScrollbar, 'syncFromMain' | 'syncFromSticky'>;
 };
 
 const HIDE_DELAY = 1300;
 
 const StickyScrollbar = forwardRef<I.StickyScrollbarRef, Props>((props, ref) => {
 
-	const { autoHide } = props;
+	const { autoHide, scrollSync } = props;
+	const scrollSyncRef = useRef(scrollSync);
+	scrollSyncRef.current = scrollSync;
 	const nodeRef = useRef<HTMLDivElement>(null);
 	const trackRef = useRef<HTMLDivElement>(null);
 	const scrollElementRef = useRef<HTMLElement>(null);
@@ -93,7 +96,7 @@ const StickyScrollbar = forwardRef<I.StickyScrollbarRef, Props>((props, ref) => 
 
 		scrollHandler.current = () => {
 			if (scrollElementRef.current && nodeRef.current) {
-				isSyncing.current = U.StickyScrollbar.syncFromSticky(
+				isSyncing.current = (scrollSyncRef.current || U.StickyScrollbar).syncFromSticky(
 					scrollElementRef.current,
 					nodeRef.current,
 					isSyncing.current
@@ -146,7 +149,7 @@ const StickyScrollbar = forwardRef<I.StickyScrollbarRef, Props>((props, ref) => 
 	const sync = (element, isSyncing) => {
 		onActivity();
 
-		return U.StickyScrollbar.syncFromMain(element, nodeRef.current, isSyncing);
+		return (scrollSyncRef.current || U.StickyScrollbar).syncFromMain(element, nodeRef.current, isSyncing);
 	};
 
 	useEffect(() => () => unbind(), []);

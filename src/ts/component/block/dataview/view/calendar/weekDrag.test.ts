@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
 import UtilDate from 'Lib/util/date';
 import { NO_DATE_DAY, parseWeekTarget, weekTarget } from './week';
-import { readWeekDrag, sameWeekDrag, weekDragIdsMatch, weekDropDate, weekDropLinks } from './weekDrag';
+import { getWeekDragPreview, readWeekDrag, sameWeekDrag, weekDragIdsMatch, weekDropDate, weekDropLinks } from './weekDrag';
 
 const scope = 'root:block:view:date:person:week';
 const first = { y: 2026, m: 12, d: 21 };
@@ -40,6 +40,22 @@ describe('weekly multi-card drag', () => {
 		expect(S.Record.getRecordIds).toHaveBeenCalledTimes(2);
 		expect(weekDragIdsMatch(records, [ 'one', 'two', 'three' ])).toBe(true);
 		expect(weekDragIdsMatch(records, [ 'one', 'three' ])).toBe(false);
+	});
+
+	it('uses the grabbed DOM node and the first captured appearance of other selected records for the preview', () => {
+		const grabbedNode = {} as HTMLElement;
+		const otherNode = {} as HTMLElement;
+		const get = vi.fn(() => otherNode);
+		vi.stubGlobal('U', { Date: UtilDate, Dom: { get } });
+		const selected = [ target('one', 'a'), target('two', 'b', second), target('two', 'c', second) ];
+		const records = readWeekDrag(scope, selected, it => it.record == 'one' ? { date: t1, values: [ 'a' ] } : { date: t2, values: [ 'b', 'c' ] });
+		const preview = getWeekDragPreview(scope, records, 'one', grabbedNode);
+		expect(preview.getNode()).toBe(grabbedNode);
+		expect(preview.getRecordNode('one')).toBe(grabbedNode);
+		expect(get).not.toHaveBeenCalled();
+		expect(preview.getRecordNode('two')).toBe(otherNode);
+		expect(get).toHaveBeenCalledExactlyOnceWith(`record-${target('two', 'b', second)}`);
+		expect(preview.getRecordNode('unknown')).toBeUndefined();
 	});
 
 	it('rejects stale dates, inaccessible records, a different week or missing subscription', () => {
