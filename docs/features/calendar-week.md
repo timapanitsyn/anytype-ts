@@ -130,3 +130,19 @@ Source commit `c0d8cc1`. The Week day overflow control now increases the existin
 - Installer `Anytype-CalendarWeek-v1.2-0.58.0-x64.exe`, 269,911,120 bytes, SHA-256 `D4E26142A5041A762AD4B6B1358EF1902311C482753E65CCD859B354DC16B380`. SHA-512 matches `latest.yml`. Vite and NSIS completed successfully. Packaged native binaries and frontend assets were verified by hash; the isolated Electron version check passed. No live-profile GUI test or installation was performed.
 - Source-only patch `windows-v0.58.0-calendar-week-v1.2.patch`, 73,478 bytes, SHA-256 `BB9AABD361DC26185611077DFA85F98F8332E75D9FD4BEBC2FB0311EA64482AE`. Forward and reverse patch checks passed.
 - Evidence: `_buildtools/calendar-v1.2-results.json` and `_buildtools/calendar-production-preview/week-expanded.png`.
+
+## Calendar Week v1.3 - stock LoadMore
+
+Source commit `c845784`: the ungrouped and grouped Week columns reuse the existing `LoadMore` component from `component/util/loadMore.tsx`, also used by `board/column.tsx`. It shows the next batch size (up to 20) and uses the batch count for pluralization. Month retains its stock overflow popup and now pluralizes by remaining count. An ungrouped synthetic day with 50 records expanded 4 -> 24 -> 44 -> 50, with labels Show 20, Show 20, Show 6 and then no overflow control. A grouped cell expanded 8 -> 28 without recreating the single group subscription. The original filter and drag checks passed. TypeScript, targeted Biome and ESLint, 12 feature tests and 25 isolated component checks passed.
+
+- Installer `Anytype-CalendarWeek-v1.3-0.58.0-x64.exe`, 269,911,074 bytes, SHA-256 `C82E057E9FB1838F9EE03CBF4FD28A2029A49D25C0AE01C81CE7162973E3C416`. SHA-512 matches `latest.yml`. Vite and NSIS completed successfully.
+- Source-only patch `windows-v0.58.0-calendar-week-v1.3.patch`, 73,537 bytes, SHA-256 `7AEE8B481286B4F94C8F084F452F054F767FB0E19E946C8133F6331D2F535BAC`. Forward and reverse checks passed.
+
+## Calendar Week v1.4 - date spacing
+
+Source commit `fcd8fcf` adds a 4 CSS px gap between the date header and the first card in the ungrouped Week, matching the existing top inset. An isolated fixture measured 4 px above and 4 px below the active date badge. All 26 fixture assertions passed; the 12 feature tests, typecheck and targeted lint also passed for the preceding code change. The new Vite build passed. No live-account profile was opened. Packaged JS, CSS and native binaries matched the fresh build, original Heart SHA-256 `BFA754EB56AC0619363D66184480906A6E9052D0771B1481A55AD5EFBE1D2DF7`. The isolated Electron --version check returned v24.22.3, exit 0.
+
+- Source-only patch `windows-v0.58.0-calendar-week-v1.4.patch`, 73,595 bytes, SHA-256 `9FE10345AB0EBE1EB05ACAA2C0EF4D74D528E275D77694EE5E83128AD95D3B49`. Forward/reverse patch checks passed.
+- Evidence: `_buildtools/calendar-v1.4-results.json`, `_buildtools/calendar-production-preview/week.png` and `_buildtools/calendar-production-preview/week-expanded.png`.
+
+- Installer `Anytype-CalendarWeek-v1.4-0.58.0-x64.exe`, 269,911,146 bytes, SHA-256 `70FACBD0DE73523993E0C97842CE83C327EF55544BB88BD9CD40A2BBFCF541F5`. SHA-512 matches `latest.yml`. NSIS exited successfully.
