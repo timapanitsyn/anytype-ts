@@ -1,0 +1,12 @@
+# Desktop integration v0.58.0
+
+The working branch `integration/desktop-v0.58.0` combines Discussions (`fork/discussions-v0.58.0`, `87d117d`) and Calendar Week v1.4 (`feature/calendar-week-v0.58.0`, `bc09fd7`). Source merge `ad306ec` resolves the translation conflict by preserving both Russian dictionaries and fallback handling. The feature branch `feature/kanban-v0.58.0` merged this source at `9d87b09`. The source feature branches remain available for independent updates.
+
+## Verification
+
+- Exact source comparison found no unexpected changes to either feature outside the combined translation files. All 40 Discussions and 12 Calendar English translation additions are present; Russian keys are disjoint and have English defaults.
+- Desktop and Electron TypeScript checks passed. Four focused Vitest files passed, 55 tests total: Discussions store, chat window, weekly calendar and calendar preferences. The integrated calendar fixture passed all 26 assertions. The integrated discussions fixture verified bounded virtualized rows, preserved drafts and scroll anchoring with up to 10,000 synthetic entries. No live-account profile was opened.
+- Vite and NSIS completed successfully. Packaged JS, CSS and native binaries matched fresh files; the original Heart binary SHA-256 is `BFA754EB56AC0619363D66184480906A6E9052D0771B1481A55AD5EFBE1D2DF7`. Packaged electron.js and key runtime dependencies are present in ASAR, app version 0.58.0. Isolated `ELECTRON_RUN_AS_NODE=1 --version` returned v24.22.3, exit 0.
+- Installer `Anytype-Integration-0.58.0-x64.exe`, 269,932,109 bytes, SHA-256 `79EDCC9EB6C5F6E3407B32DE604C4B0538AEC3FBF174E79D88B4A3715F28866E`. SHA-512 matches `latest.yml`. Local output `_buildtools/desktop-integration-v0.58.0/`. Logs in `windows-dev/.build-tools/integration-*.log`. Test evidence `_buildtools/integration-calendar-results.json` and `_buildtools/integration-discussions-results.json`.
+
+Kanban is the stock view in this build. The object-grouping design and subsequent code live on `feature/kanban-v0.58.0` (`windows-kanban/`). Both worktrees use the existing pinned dependencies through a local node_modules junction and their own ignored generated middleware/service/relations/language files copied from the tested baseline; build tools and official native binaries have the same versions. Update the integration branch with approved feature changes, and merge integration into the dependent feature branch as needed. Local branches have not been pushed.
