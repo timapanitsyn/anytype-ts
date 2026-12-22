@@ -2,7 +2,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } 
 import { Cell, DropTarget, Icon, IconObject, ObjectName } from 'Component';
 import * as I from 'Interface';
 import WeekCard from './weekCard';
-import { canWrite, dayKey, dropTimestamp, moveGroupValues, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget, WEEK_LIMIT, WEEK_MAX } from './week';
+import { calendarQueryOptions, canWrite, dayKey, dropTimestamp, moveGroupValues, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget, WEEK_LIMIT, WEEK_MAX } from './week';
 
 type CalendarDates = ReturnType<typeof U.Date.getCalendarMonth>;
 
@@ -59,8 +59,7 @@ const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const query = {
 		spaceId: S.Common.space,
 		limit: requestLimit,
-		filters: filters.map(it => Dataview.filterMapper(it, { rootId })),
-		sorts: Dataview.getFilteredSorts(view.sorts).map(it => Dataview.sortMapper(it)),
+		...calendarQueryOptions(rootId, filters, Dataview.getFilteredSorts(view.sorts)),
 		keys,
 		sources: target.setOf || [],
 		collectionId: isCollection ? target.id : '',

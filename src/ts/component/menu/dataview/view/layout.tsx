@@ -213,10 +213,13 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		};
 
 		if (isCalendar) {
-			const getSetting = (id: string, name: string) => ({
-				id, name, arrow: true,
-				caption: getCalendarOptions(id).find(it => it.id == getCalendarOptionValue(id))?.name || translate('menuDataviewViewEditCalendarNone'),
-			});
+			const getSetting = (id: string, name: string) => {
+				const value = getCalendarOptionValue(id);
+				return {
+					id, name, arrow: true,
+					caption: (value == 'none' ? '' : getCalendarOptions(id).find(it => it.id == value)?.name) || translate('menuDataviewViewEditCalendarNone'),
+				};
+			};
 			settings.push(getSetting('calendarPeriod', translate('menuDataviewViewEditCalendarDisplay')));
 			if (getCalendarOptionValue('calendarPeriod') == 'week') {
 				settings.push(getSetting('calendarGroupRelationKey', translate('menuDataviewViewEditCalendarGroup')));

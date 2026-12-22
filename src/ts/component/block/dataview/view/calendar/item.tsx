@@ -2,7 +2,7 @@ import React, { forwardRef, useRef, useEffect, useImperativeHandle, useMemo, use
 import { IconObject, ObjectName, Icon, DropTarget } from 'Component';
 import * as I from 'Interface';
 import WeekCard from './weekCard';
-import { canWrite, dayKey, dropTimestamp, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget } from './week';
+import { calendarQueryOptions, canWrite, dayKey, dropTimestamp, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget } from './week';
 
 interface Props extends I.ViewComponent {
 	d: number;
@@ -100,8 +100,7 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		return {
 			spaceId: S.Common.space,
 			limit,
-			filters: filters.map(it => Dataview.filterMapper(it, { rootId })),
-			sorts: sorts.map(it => Dataview.sortMapper(it)),
+			...calendarQueryOptions(rootId, filters, sorts),
 			keys: week ? weekKeys(props, colorRelationKey) : getKeys(view.id),
 			sources: object.setOf || [],
 			collectionId: (isCollection ? object.id : ''),

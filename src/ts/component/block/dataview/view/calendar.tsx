@@ -15,8 +15,8 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const preferences = useCalendarPreferences(getCalendarPreferenceKey(rootId, block.id, view.id));
 	const week = preferences.period == 'week';
 	const dateRelation = week ? S.Record.getRelationByKey(view.groupRelationKey) : null;
-	const groupRelationKey = week && getCalendarWeekRelationOptions(rootId, block.id, false).some(it => it.id == preferences.groupRelationKey) ? preferences.groupRelationKey : '';
-	const colorRelationKey = week && getCalendarWeekRelationOptions(rootId, block.id, true).some(it => it.id == preferences.colorRelationKey) ? preferences.colorRelationKey : '';
+	const groupRelationKey = week && preferences.groupRelationKey && getCalendarWeekRelationOptions(rootId, block.id, false).some(it => it.id == preferences.groupRelationKey) ? preferences.groupRelationKey : '';
+	const colorRelationKey = week && preferences.colorRelationKey && getCalendarWeekRelationOptions(rootId, block.id, true).some(it => it.id == preferences.colorRelationKey) ? preferences.colorRelationKey : '';
 	const [ value, setValue ] = useState(U.Date.now());
 	const nodeRef = useRef(null);
 	const tableRef = useRef<HTMLDivElement>(null);
@@ -30,7 +30,7 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const weekInstanceId = useMemo(() => String(++weekInstanceSequence), [ rootId, block.id, view.id, view.groupRelationKey, week, groupRelationKey, week ? data[0]?.ts : 0 ]);
 	const days = U.Date.getWeekDays();
 	const months = U.Date.getMonths();
-	const years = U.Date.getYears(0, 3000);
+	const years = useMemo(() => U.Date.getYears(0, 3000), []);
 
 	let { m, y } = U.Date.getDateParam(value);
 

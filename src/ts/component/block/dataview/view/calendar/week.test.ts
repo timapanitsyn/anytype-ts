@@ -1,5 +1,49 @@
-import { describe, expect, it } from 'vitest';
-import { moveGroupValues, dayKey, parseWeekTarget, weekTarget } from './week';
+import { describe, expect, it, vi } from 'vitest';
+import { observe } from 'mobx';
+import * as I from 'Interface';
+import Filter from 'Model/filter';
+import Sort from 'Model/sort';
+import Dataview from 'Lib/dataview';
+import { calendarQueryOptions, moveGroupValues, dayKey, parseWeekTarget, weekTarget } from './week';
+
+describe('calendar query preparation', () => {
+	it('maps status, assignee, nested filters and sort without changing the observable view settings', () => {
+		const relations = {
+			status: { format: I.RelationType.Select },
+			assignee: { format: I.RelationType.Object },
+			lastModifiedDate: { format: I.RelationType.Date, includeTime: true },
+		};
+		vi.stubGlobal('Dataview', Dataview);
+		vi.stubGlobal('S', { Record: { getRelationByKey: key => relations[key] }, Auth: {}, Common: {} });
+		vi.stubGlobal('Relation', {
+			isArrayType: format => [ I.RelationType.Select, I.RelationType.Object ].includes(format),
+			formatValue: (relation, value) => value.slice(),
+			getFilterTemplateOption: () => null,
+		});
+		const status = new Filter({ relationKey: 'status', condition: I.FilterCondition.In, value: [ 'active' ] });
+		const group = new Filter({ relationKey: '', condition: I.FilterCondition.None, value: '', operator: I.FilterOperator.And,
+			nestedFilters: [ { relationKey: 'assignee', condition: I.FilterCondition.In, value: [ 'participant' ] } ] });
+		const assignee = group.nestedFilters[0];
+		const sort = new Sort({ relationKey: 'lastModifiedDate', type: I.SortType.Desc });
+		const changed = vi.fn();
+		const stop = [ observe(status, 'value', changed), observe(group, 'nestedFilters', changed), observe(assignee, 'value', changed) ];
+		try {
+			const first = calendarQueryOptions('root', [ status, group ], [ sort ]);
+			for (let i = 0; i < 7; ++i) {
+				expect(calendarQueryOptions('root', [ status, group ], [ sort ])).toEqual(first);
+			};
+			expect(first.filters[0]).toMatchObject({ format: I.RelationType.Select, value: [ 'active' ] });
+			expect(first.filters[1].nestedFilters[0]).toMatchObject({ format: I.RelationType.Object, value: [ 'participant' ] });
+			expect(first.sorts[0]).toMatchObject({ format: I.RelationType.Date, includeTime: true });
+			expect(status).not.toHaveProperty('format');
+			expect(sort).not.toHaveProperty('format');
+			expect(changed).not.toHaveBeenCalled();
+		} finally {
+			stop.forEach(dispose => dispose());
+			vi.unstubAllGlobals();
+		};
+	});
+});
 
 describe('weekly calendar drag targets', () => {
 	const scope = 'root:block:view:date:assignee';

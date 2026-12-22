@@ -5,6 +5,15 @@ export const COMPACT_PREVIEW_LIMIT = 8;
 export const WEEK_LIMIT = 500;
 export const WEEK_MAX = 2000;
 
+export function calendarQueryOptions (rootId: string, filters: I.Filter[], sorts: I.Sort[]) {
+	// The native mappers modify their argument. Mapping an observable view model
+	// during an observer render would invalidate the other calendar cells.
+	return {
+		filters: filters.map(it => Dataview.filterMapper({ ...it }, { rootId })),
+		sorts: sorts.map(it => Dataview.sortMapper({ ...it })),
+	};
+};
+
 export function weekRelations (props: I.ViewComponent) {
 	return props.getVisibleRelations().filter(it => it.relationKey != 'name');
 };
