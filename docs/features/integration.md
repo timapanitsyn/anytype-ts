@@ -37,3 +37,15 @@ Kanban is the stock view in this build. The object-grouping design and subsequen
 Branch `feature/kanban-calendar-v0.58.0`, source `97f6270`, upstream v0.58.0. Build with `bun run build` then `bunx electron-builder --windows --x64 --publish never --config.directories.output=../_buildtools/kanban-calendar-v4 '--config.artifactName=Anytype-Kanban-Calendar-v4-${version}-${arch}.${ext}'` using cached Electron 45.5.0. Both stages exited 0. Installer `Anytype-Kanban-Calendar-v4-0.58.0-x64.exe` SHA-256 `1C46DB1117D7C899026149D69A695D1727AA94A21D2BF89892AFE9C55588554D`. SHA-512 verified against latest.yml. Packaged main.js, style.css and anytypeHelper.exe matched fresh output. Heart SHA-256 `BFA754EB56AC0619363D66184480906A6E9052D0771B1481A55AD5EFBE1D2DF7`. Packaged Electron in Node mode returned v24.22.3, exit 0.
 
 TypeScript, Biome, ESLint and 111 focused tests passed. Full Vitest had 2756 passed, 60 skipped, 102 failed with the same failure names as the baseline. Chromium fixture passed 36 prior assertions and 29 planning assertions with synthetic records, mocked queries and drop callbacks. Provider drag and selection tested separately. Both inline and full Week showed one undated task under two assignees and counted it once. Verified both rails, scroll, date assignment and clearing, persistence after reload and read-only exclusion. No installer execution, live-account GUI session or sync test.
+
+## Windows x64 v5 · Week gestures and group removal
+
+Source `e1902b6` on `feature/kanban-calendar-v0.58.0` (upstream v0.58.0). After `bun run build` and the Electron packaging step, NSIS compression was interrupted. The partial archive was set aside. The following command completed with exit code 0 using the verified unpacked app.
+
+```powershell
+bunx electron-builder --windows nsis --x64 --prepackaged ../_buildtools/kanban-calendar-v5/win-unpacked --publish never --config.directories.output=../_buildtools/kanban-calendar-v5 '--config.artifactName=Anytype-Kanban-Calendar-v5-${version}-${arch}.${ext}'
+```
+
+Installer `_buildtools/kanban-calendar-v5/Anytype-Kanban-Calendar-v5-0.58.0-x64.exe` (269941712 bytes), SHA-256 `0BBDA074CEB1F984CA7669E9DDF1DA9F8822B2FC0A31615F340CE7A9615C430E`. SHA-512 matched latest.yml. Bundled JS, CSS and Heart matched the build. Heart SHA-256 `BFA754EB56AC0619363D66184480906A6E9052D0771B1481A55AD5EFBE1D2DF7`. Electron Node-mode version check returned v24.22.3, exit 0.
+
+TypeScript, Biome, ESLint, 119 focused tests and 47 fixture assertions passed. A full rerun after a worker timeout had 2765 passing, 60 skipped, 101 failing tests. All failures also occurred in the baseline. Chromium used synthetic data, native marquee and drag start, simulated drop callbacks and separate provider checks. No live sync, account login or installer execution. Multi-card writes are per object and may partially succeed if the service rejects an individual write.
