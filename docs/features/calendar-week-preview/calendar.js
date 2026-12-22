@@ -27,6 +27,7 @@ const groups = {
   ]
 };
 const groupNames = {none: 'None', assignee: 'Assignee', status: 'Status'};
+const cardColorOptions = {none: 'None', status: 'Status', priority: 'Priority'};
 const dateProperties = {
   date: {name: 'Due date', writable: true},
   createdDate: {name: 'Creation date', writable: false},
@@ -53,6 +54,7 @@ const state = Object.fromEntries(views.map(view => {
   try { stored = JSON.parse(localStorage.getItem('calendar-week-preview.' + view) || '{}'); } catch {}
   return [view, {display: stored.display === 'week' ? 'week' : 'month',
     group: groups[stored.group] ? stored.group : 'none', hideIcon: !!stored.hideIcon,
+    colorBy: Object.hasOwn(cardColorOptions,stored.colorBy) ? stored.colorBy : 'none',
     dateProperty: Object.hasOwn(dateProperties, stored.dateProperty) ? stored.dateProperty : 'date',
     properties: Array.isArray(stored.properties) ? stored.properties.filter(id => propertyRows.some(row => row.id === id && id !== 'name')) : [...defaultProperties]}];
 }));
@@ -200,6 +202,14 @@ function propertyValue(record, key) {
   }
   return cell;
 }
+function cardTint(record) {
+  const {colorBy} = config();
+  if (colorBy === 'status') {
+    const option = groups.status.find(item => item.id === record.status);
+    return option?.color === 'green' ? 'lime' : option?.color;
+  }
+  if (colorBy === 'priority') return priorities.find(item => item.name === record.priority)?.color;
+}
 function recordElement(record) {
   const row = el('div', 'record');
   row.dataset.recordId = record.id;
@@ -218,6 +228,8 @@ function recordElement(record) {
   let title = row;
   if (weekly) {
     row.classList.add('card');
+    const tint = cardTint(record);
+    if (tint) row.dataset.cardTint = tint;
     title = el('div', 'cellContent isName card-title');
     const content = el('div','cardContent');
     content.append(title);
@@ -326,6 +338,23 @@ function formatWeekRange(start, end) {
   if (start.getMonth() !== end.getMonth()) return start.getDate() + ' ' + shortMonth(start) + '–' + end.getDate() + ' ' + shortMonth(end);
   return start.getDate() + '–' + end.getDate() + ' ' + shortMonth(end);
 }
+// Stretch only the final seven-day row when the full weekly calendar fits
+// within the current viewport. Recompute from the natural grid after resize.
+function fitCalendarHeight() {
+  const page = $('.blocks');
+  page.classList.remove('week-fill');
+  if (config().display !== 'week') return;
+  const lastRow = $$('#calendarBody .day').slice(-7);
+  lastRow.forEach(day => day.style.minHeight = '');
+  if (!lastRow.length) return;
+  const gridBottom = $('#calendarBody').getBoundingClientRect().bottom + window.scrollY;
+  const remaining = Math.floor(window.innerHeight - gridBottom);
+  if (remaining < 0) return;
+  page.classList.add('week-fill');
+  if (remaining === 0) return;
+  const currentHeight = Math.max(...lastRow.map(day => day.getBoundingClientRect().height));
+  lastRow.forEach(day => day.style.minHeight = (currentHeight + remaining) + 'px');
+}
 function render() {
   const weekly = config().display === 'week';
   const grouped = effectiveGroup() !== 'none';
@@ -345,6 +374,7 @@ function render() {
     return cell;
   }));
   $('#calendar').classList.toggle('week',weekly);
+  $('.blocks').classList.toggle('week-page',weekly);
   $('#calendar').classList.toggle('rich-cards',weekly && config().properties.length > 0);
   $('#calendar').classList.toggle('grouped',grouped);
   $('#monthSelector').value = cursor.getMonth();
@@ -366,6 +396,7 @@ function render() {
     item.classList.toggle('active',item.dataset.view === view);
     item.setAttribute('aria-pressed',String(item.dataset.view === view));
   });
+  fitCalendarHeight();
 }
 function move(dir) {
   if (config().display === 'week') cursor = addDays(cursor,dir * 7);
@@ -522,6 +553,16 @@ function openSettings(stage = 'settings') {
     });
     group.id = 'groupOption';
     if (config().display === 'week') section.append(group);
+    const cardColor = menuItem('Color cards by',cardColorOptions[config().colorBy],() => {
+      openOptions('Color cards by',cardColor,Object.entries(cardColorOptions),config().colorBy,value => {
+        config().colorBy = value;
+        persist();
+        render();
+        openSettings('layout');
+      });
+    });
+    cardColor.id = 'colorCardsOption';
+    if (config().display === 'week') section.append(cardColor);
     const show = menuItem('Show icon','',() => {
       config().hideIcon = !config().hideIcon; persist(); render(); openSettings('layout');
     },false);
@@ -602,9 +643,12 @@ document.addEventListener('keydown',event => {
     else closeMenus();
   }
 });
+window.addEventListener('resize', fitCalendarHeight);
+document.fonts.ready.then(fitCalendarHeight);
 if (params.get('mode') === 'week' || params.get('mode') === 'month') config().display = params.get('mode');
 if (groups[params.get('group')]) config().group = params.get('group');
 if (Object.hasOwn(dateProperties, params.get('dateProperty'))) config().dateProperty = params.get('dateProperty');
+if (Object.hasOwn(cardColorOptions,params.get('color'))) config().colorBy = params.get('color');
 render();
 if (params.get('menu') === 'display' || params.get('menu') === 'group') {
   openSettings('layout');
@@ -614,4 +658,8 @@ if (params.get('menu') === 'properties') openSettings('properties');
 if (params.get('menu') === 'date') {
   openSettings('layout');
   $('#datePropertyOption').click();
+}
+if (params.get('menu') === 'color') {
+  openSettings('layout');
+  $('#colorCardsOption')?.click();
 }

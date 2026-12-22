@@ -22,6 +22,11 @@
   --color-bg-primary: #171717;
   --color-system-accent-100: #377aff;
   --color-system-accent-125: #105aef;
+  --color-light-grey: #414141;
+  --color-light-yellow: #6c630f;
+  --color-light-orange: #5c2a06;
+  --color-light-red: #4a0a08;
+  --color-light-lime: #1a3a0a;
 }
 
 * { box-sizing: border-box; }
@@ -32,6 +37,8 @@ button { padding: 0; border: 0; background: none; cursor: pointer; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px solid var(--color-system-accent-100); outline-offset: 2px; }
 button:disabled, button[aria-disabled=true] { cursor: default; }
 .blocks { max-width: 1800px; margin: auto; padding: 48px 16px 48px; }
+.blocks.week-page.week-fill { padding-bottom: 0; }
+.blocks.week-page.week-fill .blockDataview { padding-bottom: 0; }
 .page-header { padding: 0 20px; }
 h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; letter-spacing: -.64px; }
 .blockDataview { padding: 6px 0; }
@@ -89,6 +96,7 @@ h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; let
 .status.green { background: #35530e; color: #a6eaa6; }
 .day.first { border-top: 0; }
 .day.weekend:not(.active) { background: var(--color-shape-highlight-light); }
+.week .day.weekend { background: var(--color-shape-highlight-light); }
 .day .head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
 .day .head .plus { width: 24px; height: 24px; opacity: 0; transition: opacity .15s ease; }
 .day:hover .head .plus, .day:focus-within .head .plus { opacity: 1; }
@@ -115,6 +123,16 @@ h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; let
 .record.card { display: block; padding: 0; margin: 0 0 6px; border-radius: 8px; }
 .record.card:hover { background: transparent; }
 .cardContent { background: var(--color-bg-primary); border: 1px solid var(--color-shape-highlight-medium); border-radius: 8px; box-shadow: 0 0 4px rgba(0,0,0,.05); padding: 8px; transition: border-color .15s ease; }
+.card[data-card-tint=grey] { --card-tint-source: var(--color-light-grey); }
+.card[data-card-tint=yellow] { --card-tint-source: var(--color-light-yellow); }
+.card[data-card-tint=orange] { --card-tint-source: var(--color-light-orange); }
+.card[data-card-tint=red] { --card-tint-source: var(--color-light-red); }
+.card[data-card-tint=lime] { --card-tint-source: var(--color-light-lime); }
+/* Use the native option palette at the same half-strength tint as Board
+   group backgrounds. Individual property tags retain their original colors. */
+.card[data-card-tint] .cardContent {
+  background-color: color-mix(in srgb, var(--card-tint-source) 50%, var(--color-bg-primary));
+}
 .record.card:hover .cardContent { border-color: var(--color-shape-secondary); }
 .card-title { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
 .card-title .task { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
