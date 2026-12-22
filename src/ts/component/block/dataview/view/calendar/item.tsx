@@ -20,6 +20,7 @@ interface Ref {
 };
 
 const LIMIT = 4;
+const WEEK_INCREMENT = 20;
 let subscriptionSequence = 0;
 
 const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
@@ -30,11 +31,15 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 	const view = getView();
 	const { hideIcon } = view;
 	const keys = week ? weekKeys(props, colorRelationKey) : getKeys(view.id);
-	const limit = week ? previewLimit(props) : LIMIT;
+	const preview = week ? previewLimit(props) : LIMIT;
 	const scope = weekScope(props, '', props.weekInstanceId);
 	const day = { y, m, d };
 	const [, forceUpdate] = useState(0);
-	const weekQuery = week ? getQuery(limit) : null;
+	const baseQuery = week ? getQuery(preview) : null;
+	const expansionKey = JSON.stringify([ scope, baseQuery ]);
+	const [ expansion, setExpansion ] = useState({ key: '', limit: 0 });
+	const limit = expansion.key == expansionKey && week ? Math.max(preview, expansion.limit) : preview;
+	const weekQuery = baseQuery ? { ...baseQuery, limit } : null;
 	const signature = JSON.stringify([ scope, weekQuery ]);
 	const weekSubId = useMemo(() => [ getSubId(), view.id, 'week', y, m, d, ++subscriptionSequence ].join('-'), [ signature ]);
 	const subId = week ? weekSubId : [ getSubId(), y, m, d ].join('-');
@@ -44,8 +49,6 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 	const relation = S.Record.getRelationByKey(view.groupRelationKey);
 	const canDrag = relation && !relation.isReadonlyValue && (!week || !readonly);
 	const nodeRef = useRef(null);
-	const subIdRef = useRef(subId);
-	subIdRef.current = subId;
 
 	if (className) {
 		cn.push(className);
@@ -130,12 +133,17 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		Preview.tooltipHide(false);
 	};
 
-	const onMore = () => {
+	const onMore = (e: React.MouseEvent) => {
+		if (week) {
+			e.stopPropagation();
+			setExpansion({ key: expansionKey, limit: Math.min(total, limit + WEEK_INCREMENT) });
+			return;
+		};
+
 		const node = nodeRef.current;
 		const view = getView();
 
 		S.Menu.closeAll([ 'calendarDay' ], () => {
-			if (week && (nodeRef.current !== node || subIdRef.current != subId)) return;
 			S.Menu.open('calendarDay', {
 				element: node,
 				horizontal: I.MenuDirection.Center,
@@ -145,8 +153,7 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 				noFlipX: true,
 				data: {
 					...props,
-					subId: week ? `${subId}-overflow-${++subscriptionSequence}` : getSubId(),
-					calendarParentSubId: week ? subId : '',
+					subId: getSubId(),
 					load: loadData,
 					blockId: block.id,
 					relationKey: view.groupRelationKey,
@@ -276,10 +283,11 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 
 	let more = null;
 	if (total > limit) {
-		more = (
-			<div className="record more" onClick={onMore}>
-				{U.String.sprintf(translate('commonCountMore'), total - limit, translate('commonMore'), U.Common.plural(total, translate('pluralObject')).toLowerCase())}
-			</div>
+		const label = U.String.sprintf(translate('commonCountMore'), total - limit, translate('commonMore'), U.Common.plural(total, translate('pluralObject')).toLowerCase());
+		more = week ? (
+			<button type="button" className="record more" onClick={onMore} onDoubleClick={e => e.stopPropagation()}>{label}</button>
+		) : (
+			<div className="record more" onClick={onMore}>{label}</div>
 		);
 	};
 
@@ -327,7 +335,6 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 			});
 			return () => {
 				active = false;
-				if (S.Menu.get('calendarDay')?.param.data?.calendarParentSubId == subId) S.Menu.close('calendarDay');
 				U.Subscription.destroyList([ subId ], true);
 			};
 		};
