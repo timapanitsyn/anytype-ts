@@ -10,6 +10,11 @@ Release version `v0.58.0+timapanitsyn.discussions.2.1.0` combines the upstream A
 
 The Discussions menu is being refined.
 
+## Data safety
+
+This fork is provided as is. Use it at your own risk and back up your data before testing. To the extent permitted by applicable law, the fork maintainer accepts no liability for data loss or corruption resulting from its use.
+
+
 ## License
 
 Anytype Desktop is made available by Any Association under the [Any Source Available License 1.0](LICENSE.md). This personal build is distributed under those terms for non-commercial use.
