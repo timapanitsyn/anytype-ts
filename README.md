@@ -8,12 +8,7 @@ Release version `v0.58.0+timapanitsyn.discussions.2.1.0` combines the upstream A
 
 ## Discussions
 
-Open **Discussions** from the top toolbar to browse comments and chat messages across the current space.
-
-- Use **Inbox**, **Sent**, and **All** to find messages addressed to you, messages you sent, or the full feed. The Inbox filter switches between unread and all incoming messages and remembers your choice per account and space.
-- Search discussions and expand messages grouped by their source. Open the source object or jump directly to a message.
-- Reply inline and mark messages as read or unread. The feed keeps your scroll position and open reply editor as new messages arrive.
-- Scroll through long histories in a virtualized feed that loads older messages as you browse.
+The Discussions menu is being refined.
 
 ## License
 
