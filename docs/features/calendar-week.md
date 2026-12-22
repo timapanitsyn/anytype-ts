@@ -122,3 +122,11 @@ The full v1.1 test run had 2695 passing, 104 failing, and 60 skipped; the 104 te
 - Source-only patch `windows-v0.58.0-calendar-week-v1.1.patch`, 73,329 bytes, SHA-256 `D4A09342977CB0751949282F38C9C311A95A98016E081E0AB82B47B7C2D7433D`. Forward and reverse patch checks passed.
 - Packaged JS, CSS and English localization match the fresh build. Heart, MCP forwarder and native messaging host hashes match official base. The Electron --version isolated runtime check returned v24.22.3, exit 0. Actual repaired GUI on the user's live workspace is still to be confirmed after installing v1.1. No installation or forced app exit was performed.
 - Local evidence: `_buildtools/calendar-v1.1-performance-results.json`, test/build logs `windows-calendar/.build-tools/calendar-v1.1-*.log`.
+
+## Calendar Week v1.2 - inline day expansion
+
+Source commit `c0d8cc1`. The Week day overflow control now increases the existing day card limit in bounded increments of 20, up to the available total. The same WeekCard renderer, ordering, filters, color and drag behavior apply to newly shown cards. The grid grows with the column. Ungrouped Week no longer opens the compact calendar-day overflow popup. Month retains its native behavior. The isolated production-component fixture verified five stacked cards after expanding a four-card day, no new menu, no remaining overflow, and seven active day subscriptions. All 19 fixture assertions and 12 focused tests passed, as did TypeScript and scoped lint.
+
+- Installer `Anytype-CalendarWeek-v1.2-0.58.0-x64.exe`, 269,911,120 bytes, SHA-256 `D4E26142A5041A762AD4B6B1358EF1902311C482753E65CCD859B354DC16B380`. SHA-512 matches `latest.yml`. Vite and NSIS completed successfully. Packaged native binaries and frontend assets were verified by hash; the isolated Electron version check passed. No live-profile GUI test or installation was performed.
+- Source-only patch `windows-v0.58.0-calendar-week-v1.2.patch`, 73,478 bytes, SHA-256 `BB9AABD361DC26185611077DFA85F98F8332E75D9FD4BEBC2FB0311EA64482AE`. Forward and reverse patch checks passed.
+- Evidence: `_buildtools/calendar-v1.2-results.json` and `_buildtools/calendar-production-preview/week-expanded.png`.
