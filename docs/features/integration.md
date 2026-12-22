@@ -1,8 +1,29 @@
 # Desktop integration v0.58.0
 
+## Combined development branch
+
+Use `feature/kanban-calendar-v0.58.0` for current Desktop work. This branch includes Discussions, the Calendar Week concept and experimental Kanban Object grouping. The earlier branches remain historical checkpoints. The published Discussions 2.1.0 installer does not include these experiments.
+
+- In Kanban, select an Object property for grouping. Each linked object that occurs in the filtered records gets its own column. A task linked to several objects appears in several columns. The grouping preference and manual order are local to the account, space and view. Explicit sorting takes precedence. Manual placement requires fully loaded source and destination columns.
+- In Calendar → Layout → Display → Week, use Add Property under grouping (Status, Tags, Object) or card color (Status, Tags). Confirming property creation uses the normal Anytype property workflow. Canceling keeps the previous choice.
+- Drag between groups of a multi-value property to move the source link or add the destination link. The task is shared. Moving to a different day changes the date for all appearances. Click × to remove only the current link. Removing the last link leaves the property empty. View filters can hide the resulting task.
+- Test with disposable records. Changing a task's properties writes to the original object through the existing desktop API and can sync to other devices. Heart and Android remain unchanged.
+
+The board discovers distinct columns through a subscription to IDs and the grouping property for all matching records. Test very large boards separately. The Week fixture's bounded rendering results do not establish Kanban performance.
+
+### Checks for d39d3b9
+
+TypeScript, Biome and ESLint passed for the changes. Seven focused Vitest files passed all 86 tests. The full suite had 2,731 passes, 60 skips and 102 failures. Running the same command (`bunx vitest run --maxWorkers=4`) on the integration baseline at `45ae555` produced exactly the same 102 failing test names and 60 skips, with 2,720 passes.
+
+An isolated Chromium fixture using synthetic services passed 30 checks. It exercised the Week selector callbacks, adding and moving assignments, removing one assignment, and the Kanban card click handlers. On 10,000 synthetic Week records, the initial grouped query requested 500 and rendered 24 cards in four rows. The fixture substituted leaf controls and backend services. The full Kanban drag path and synchronization against a real workspace still need manual verification.
+
+Windows x64 test build `Anytype-Kanban-Calendar-v1-0.58.0-x64.exe` (269,935,751 bytes), SHA-256 `809D60691B4D3D56A6F312827232B0577E6268BF010DDCF553645DB50A691D06`. Installer SHA-512 matched the builder manifest. Packaged JS and CSS matched the production build and the native helper matched the baseline. The packaged runtime returned v24.22.3 with exit code 0 under `ELECTRON_RUN_AS_NODE=1`. Installation and GUI startup with a real profile were not tested.
+
+## Historical baseline
+
 The working branch `integration/desktop-v0.58.0` combines Discussions (`fork/discussions-v0.58.0`, `87d117d`) and Calendar Week v1.4 (`feature/calendar-week-v0.58.0`, `bc09fd7`). Source merge `ad306ec` resolves the translation conflict by preserving both Russian dictionaries and fallback handling. The feature branch `feature/kanban-v0.58.0` merged this source at `9d87b09`. The source feature branches remain available for independent updates.
 
-## Verification
+### Baseline verification
 
 - Exact source comparison found no unexpected changes to either feature outside the combined translation files. All 40 Discussions and 12 Calendar English translation additions are present; Russian keys are disjoint and have English defaults.
 - Desktop and Electron TypeScript checks passed. Four focused Vitest files passed, 55 tests total: Discussions store, chat window, weekly calendar and calendar preferences. The integrated calendar fixture passed all 26 assertions. The integrated discussions fixture verified bounded virtualized rows, preserved drafts and scroll anchoring with up to 10,000 synthetic entries. No live-account profile was opened.
