@@ -1,4 +1,32 @@
-# Anytype Desktop
+# Anytype Desktop — Personal Fork
+
+This is a personal fork of [Anytype Desktop](https://github.com/anyproto/anytype-ts) for developing improvements to the desktop client. The current release focuses on **Discussions for Windows**, based on upstream [Anytype Desktop v0.58.0](https://github.com/anyproto/anytype-ts/releases/tag/v0.58.0).
+
+[Download Discussions v2.1 for Windows (x64)](https://github.com/timapanitsyn/anytype-ts/releases/tag/discussions-v2.1)
+
+## Discussions
+
+Open **Discussions** from the top toolbar to browse comments and chat messages across the current space.
+
+- Use **Inbox**, **Sent**, and **All** to find messages addressed to you, messages you sent, or the full feed. The Inbox filter switches between unread and all incoming messages and remembers your choice per account and space.
+- Search discussions and expand messages grouped by their source. Open the source object or jump directly to a message.
+- Reply inline and mark messages as read or unread. The feed keeps your scroll position and open reply editor as new messages arrive.
+- Scroll through long histories in a virtualized feed that loads older messages as you browse.
+
+### Screenshots
+
+Windows Discussions shown in Storybook with sample data.
+
+| Inbox | Inbox filter |
+| --- | --- |
+| ![Discussions Inbox with grouped messages](docs/discussions/inbox.png) | ![Inbox filter with Unread and All messages options](docs/discussions/inbox-filter.png) |
+
+See [LICENSE.md](LICENSE.md) for the upstream license.
+
+---
+
+
+## Upstream Anytype Desktop
 
 > **Local‑first, peer‑to‑peer & end‑to‑end‑encrypted knowledge OS for macOS, Windows & Linux.**
 
