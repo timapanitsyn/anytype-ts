@@ -190,19 +190,19 @@
 			.items { display: flex; flex-direction: column; min-width: 0px; }
 			.items > .weekEmptyTarget { min-height: 20px; flex-grow: 1; height: auto; width: 100%; }
 			.weekCard.record { display: block; padding: 0px; margin: 0px 0px 4px; width: 100%; position: relative; }
-			.weekCard.record .removeFromRow { position: absolute; top: -2px; right: 0px; z-index: 3; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); visibility: hidden; }
+			.weekCard.record .removeFromRow { position: absolute; top: 6px; right: 6px; z-index: 3; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); visibility: hidden; }
 			.weekCard.record:hover .removeFromRow, .weekCard.record:has(.selectionTarget.isSelectionSelected) .removeFromRow { visibility: visible; }
 			.weekCard.record:has(.removeFromRow) .weekCardName { padding-right: 24px; }
 			.weekCard.record .selectionTarget.isSelectionSelected::after { left: 0; width: 100%; border-radius: 6px; }
 			.weekCard.record .dropTarget { display: block; }
 			.weekCard.record .cardContent {
 				background-color: var(--color-bg-primary); border: 1px solid var(--color-shape-secondary); border-radius: 6px;
-				padding: 6px; min-width: 0px; overflow: hidden;
+				padding: 6px; min-width: 0px; overflow: hidden; position: relative;
 			}
 			@each $color in 'grey', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'ice', 'teal', 'lime' {
 				.weekCard.record .cardContent.weekColor-#{$color} { background-color: color-mix(in srgb, var(--color-light-#{$color}) 50%, var(--color-bg-primary)); }
 			}
-			.weekCard.record .weekCardName { position: relative; display: flex; align-items: flex-start; gap: 4px; }
+			.weekCard.record .weekCardName { display: flex; align-items: flex-start; gap: 4px; }
 			.weekCard.record .weekCardName .iconObject { flex-shrink: 0; }
 			.weekCard.record .weekCardName .name { color: var(--color-text-primary); font-weight: 500; white-space: normal; @include clamp2; cursor: pointer; }
 			.weekCard.record .weekProperty { min-width: 0px; }
