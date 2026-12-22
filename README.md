@@ -10,6 +10,15 @@ Release version `v0.58.0+timapanitsyn.discussions.2.1.0` combines the upstream A
 
 The Discussions menu is being refined.
 
+### Screenshots
+
+Discussions shown in Storybook with sample data.
+
+| Inbox | Inbox filter |
+| --- | --- |
+| ![Discussions Inbox](docs/discussions/inbox.png) | ![Discussions Inbox filter](docs/discussions/inbox-filter.png) |
+
+
 ## Data safety
 
 This fork is provided as is. Use it at your own risk and back up your data before testing. To the extent permitted by applicable law, the fork maintainer accepts no liability for data loss or corruption resulting from its use.
