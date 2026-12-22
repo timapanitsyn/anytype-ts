@@ -20,6 +20,8 @@ const CellText = forwardRef<I.CellRef, I.Cell>((props, ref: any) => {
 	const isEmail = relation.format == I.RelationType.Email;
 	const isPhone = relation.format == I.RelationType.Phone;
 	const view = getView ? getView() : null;
+	const objectBoard = viewType == I.ViewType.Board && S.Record.getRelationByKey(view?.groupRelationKey)?.format == I.RelationType.Object;
+	const iconId = objectBoard ? `board-icon-${id}` : [ relation.relationKey, record.id ].join('-');
 	const range = useRef(null);
 	const value = useRef(null);
 
@@ -317,12 +319,12 @@ const CellText = forwardRef<I.CellRef, I.Cell>((props, ref: any) => {
 			} else {
 				icon = (
 					<IconObject
-						id={[ relation.relationKey, record.id ].join('-')}
+						id={iconId}
 						size={iconSize}
 						canEdit={canEdit}
 						object={record}
 						noClick={true}
-						menuParam={{ offsetY: 4 }}
+						menuParam={{ offsetY: 4, ...(objectBoard ? { element: `#${U.Common.esc(iconId)}` } : {}) }}
 					/>
 				);
 			};

@@ -1,7 +1,8 @@
 import React, { forwardRef, useRef, useEffect, useImperativeHandle, useState } from 'react';
 import { Label, Icon, MenuItemVertical } from 'Component';
 import * as I from 'Interface';
-import { getCalendarPreferenceKey, useCalendarPreferences, readCalendarPreferences, writeCalendarPreferences, getCalendarWeekRelationOptions } from 'Lib/calendarWeek';
+import { getObjectBoardOptions, readBoardPreferences, writeBoardPreferences } from 'Lib/boardGrouping';
+import { getCalendarPreferenceKey, useCalendarPreferences, readCalendarPreferences, writeCalendarPreferences, getCalendarWeekRelationOptions, getCalendarWeekRelationTypes } from 'Lib/calendarWeek';
 
 const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
@@ -129,7 +130,9 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 				{ id: 'week', name: translate('menuDataviewViewEditCalendarWeek') },
 			];
 		};
-		return [ { id: 'none', name: translate('menuDataviewViewEditCalendarNone') }, ...getCalendarWeekRelationOptions(rootId, blockId, id == 'calendarColorRelationKey') ];
+		const options: any[] = [ { id: 'none', name: translate('menuDataviewViewEditCalendarNone') }, ...getCalendarWeekRelationOptions(rootId, blockId, id == 'calendarColorRelationKey') ];
+		if (!isReadonly) options.push({ isDiv: true }, { id: 'addRelation', iconParam: { name: 'plus/menu' }, name: translate('commonAddRelation') });
+		return options;
 	};
 
 	const getCalendarOptionValue = (id: string): string => {
@@ -197,7 +200,9 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		};
 
 		if (isBoard || isCalendar || isTimeline) {
-			const groupOption = Relation.getGroupOption(rootId, blockId, type, groupRelationKey);
+			const selected = readBoardPreferences(rootId, blockId, view.id).relationKey;
+			const localOption = isBoard ? getObjectBoardOptions(rootId, blockId, getTarget()?.id).find(it => it.id == selected) : null;
+			const groupOption = localOption || Relation.getGroupOption(rootId, blockId, type, groupRelationKey);
 
 			let name = '';
 			if (isBoard)	 name = translate('menuDataviewViewEditGroupBy');
@@ -296,6 +301,7 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		const { type } = saveParam.current;
 
 		let options = Relation.getGroupOptions(rootId, blockId, type);
+		if (type == I.ViewType.Board) options = options.concat(getObjectBoardOptions(rootId, blockId, getTarget()?.id));
 
 		if (!isReadonly) {
 			options = options.concat([
@@ -363,8 +369,12 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 					value: options.some(it => it.id == value) ? value : 'none',
 					options,
 					onSelect: (e: any, el: any) => {
-						setCalendarOption(item.id, el.id);
-						menuContext.current?.close();
+						if (el.id == 'addRelation') {
+							onAddRelation(item.id);
+						} else {
+							setCalendarOption(item.id, el.id);
+							menuContext.current?.close();
+						};
 					},
 				});
 				break;
@@ -380,8 +390,23 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			case 'groupRelationKey': {
 				menuId = 'select';
 				menuParam.data = Object.assign(menuParam.data, {
-					value: Relation.getGroupOption(rootId, blockId, type, groupRelationKey)?.id,
+					value: (type == I.ViewType.Board ? getObjectBoardOptions(rootId, blockId, getTarget()?.id).find(it => it.id == readBoardPreferences(rootId, blockId, view.id).relationKey)?.id : '') || Relation.getGroupOption(rootId, blockId, type, groupRelationKey)?.id,
 					options: groupOptions,
+					onSelect: (e: any, el: any) => {
+						if (el.id == 'addRelation') {
+							onAddRelation(item.id);
+							return;
+						};
+						if (type == I.ViewType.Board && getObjectBoardOptions(rootId, blockId, getTarget()?.id).some(it => it.id == el.id)) {
+							hasLocalChanges.current = true;
+							writeBoardPreferences(rootId, blockId, view.id, { relationKey: el.id });
+						} else {
+							if (type == I.ViewType.Board) writeBoardPreferences(rootId, blockId, view.id, { relationKey: '' });
+							saveParam.current[item.id] = el.id;
+							save();
+						};
+						menuContext.current?.close();
+					},
 				});
 				break;
 			};
@@ -446,7 +471,10 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		const relations = Dataview.viewGetRelations(rootId, blockId, view);
 		const object = S.Detail.get(rootId, rootId);
 		const { getId, getSize, close } = menuContext.current;
-		const types = Relation.getGroupTypes(type);
+		const isWeekOption = [ 'calendarGroupRelationKey', 'calendarColorRelationKey' ].includes(id);
+		const types = isWeekOption ? getCalendarWeekRelationTypes(id == 'calendarColorRelationKey') : Relation.getGroupTypes(type);
+		if (!isWeekOption && type == I.ViewType.Board) types.push(I.RelationType.Object);
+		if (isWeekOption) hasLocalChanges.current = true;
 
 		S.Menu.open('relationSuggest', { 
 			className, 
@@ -463,11 +491,22 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 				filter: '',
 				ref: 'dataview',
 				types,
+				restrictCreateTypes: isWeekOption,
 				skipKeys: relations.map(it => it.relationKey),
 				addCommand: (rootId: string, blockId: string, relation: any, onChange: (message: any) => void) => {
+					if (isWeekOption && !types.includes(Number(relation.format ?? relation.relationFormat))) return;
 					Dataview.addTypeOrDataviewRelation(rootId, blockId, relation, object, view, relations.length, (message: any) => {
-						saveParam.current[id] = relation.relationKey;
-						save();
+						if (message?.error?.code) return;
+						if (isWeekOption) {
+							setCalendarOption(id, relation.relationKey);
+						} else if (type == I.ViewType.Board && relation.format == I.RelationType.Object) {
+							hasLocalChanges.current = true;
+							writeBoardPreferences(rootId, blockId, view.id, { relationKey: relation.relationKey });
+						} else {
+							if (type == I.ViewType.Board) writeBoardPreferences(rootId, blockId, view.id, { relationKey: '' });
+							saveParam.current[id] = relation.relationKey;
+							save();
+						};
 						close();
 						onChange?.(message);
 					});

@@ -1,12 +1,74 @@
 import { arrayMove } from '@dnd-kit/sortable';
-import { computed, onBecomeUnobserved, _isComputingDerivation, IComputedValue } from 'mobx';
+import { computed, onBecomeUnobserved, _isComputingDerivation, IComputedValue, reaction } from 'mobx';
 import * as I from 'Interface';
 import * as M from 'Model';
 import Storage from 'Lib/storage';
+import { readBoardPreferences, writeBoardPreferences, objectBoardGroupIds, buildObjectBoardGroups } from 'Lib/boardGrouping';
 
 class Dataview {
 
 	// "No value" visibility per group subscription, see isGroupHiddenEmpty
+	private boardDiscoveries = new Map<string, { dispose: () => void, relationKey: string, subId: string }>();
+	private boardLoadGeneration = 0;
+
+	getBoardGroupStoreId (blockId: string, isObjectGroup: boolean): string {
+		return isObjectGroup ? `${blockId}:objectBoard` : blockId;
+	};
+
+	getBoardSubId (rootId: string, blockId: string, groupId: string, isObjectGroup: boolean): string {
+		return S.Record.getGroupSubId(rootId, this.getBoardGroupStoreId(blockId, isObjectGroup), groupId);
+	};
+
+	getBoardGroup (rootId: string, blockId: string, groupId: string, isObjectGroup: boolean) {
+		return S.Record.getGroup(rootId, this.getBoardGroupStoreId(blockId, isObjectGroup), groupId);
+	};
+
+	releaseBoardGroups (rootId: string, blockId: string) {
+		const key = S.Record.getGroupSubId(rootId, blockId, 'groups');
+		this.boardDiscoveries.get(key)?.dispose();
+		this.boardDiscoveries.delete(key);
+		S.Record.groupsClear(rootId, this.getBoardGroupStoreId(blockId, true));
+	};
+
+	private loadObjectBoardGroups (rootId: string, blockId: string, view: I.View, object: any, searchIds: string[]) {
+		const key = S.Record.getGroupSubId(rootId, blockId, 'groups');
+		const subId = `${key}:objectBoard:${++this.boardLoadGeneration}`;
+		const relationKey = view.groupRelationKey;
+		const filters = [ { relationKey: 'resolvedLayout', condition: I.FilterCondition.NotIn, value: U.Object.excludeFromSet() }, ...this.getActiveFilters(view) ];
+		if (searchIds) filters.push({ relationKey: 'id', condition: I.FilterCondition.In, value: searchIds });
+		let active = true;
+		let stopReaction: () => void;
+		this.boardDiscoveries.set(key, { relationKey, subId, dispose: () => {
+			active = false;
+			stopReaction?.();
+			U.Subscription.destroyList([ subId ], true);
+		} });
+		U.Subscription.subscribe({ subId, filters: filters.map(it => this.filterMapper(U.Common.objectCopy(it), { rootId })), sources: object.setOf || [], collectionId: U.Object.isCollectionLayout(object.layout) ? object.id : '', keys: [ 'id', relationKey ], limit: 0 }, message => {
+			if (!active) {
+				U.Subscription.destroyList([ subId ], true);
+				return;
+			};
+			if (message.error.code) return;
+			stopReaction = reaction(() => {
+				const ids = S.Record.getRecordIds(subId, '');
+				const values = ids.map(id => S.Detail.getRaw(subId, id, [ relationKey ])[relationKey]);
+				return { ids: objectBoardGroupIds(values), total: new Set(ids).size, groups: readBoardPreferences(rootId, blockId, view.id).groups[relationKey] || [] };
+			}, ({ ids, total, groups }) => {
+				if (!active) return;
+				S.Record.groupsSet(rootId, this.getBoardGroupStoreId(blockId, true), buildObjectBoardGroups(ids, groups));
+				S.Record.metaSet(S.Record.getSubId(rootId, blockId), '', { total });
+			}, { fireImmediately: true, equals: (a, b) => JSON.stringify(a) == JSON.stringify(b) });
+		});
+	};
+
+	getBoardGroupDetailsSubId (rootId: string, blockId: string): string | undefined {
+		return this.boardDiscoveries.get(S.Record.getGroupSubId(rootId, blockId, 'groups'))?.subId;
+	};
+
+	private objectBoardRelationKey (rootId: string, blockId: string) {
+		return this.boardDiscoveries.get(S.Record.getGroupSubId(rootId, blockId, 'groups'))?.relationKey;
+	};
+
 	private hiddenEmptyMap: Map<string, IComputedValue<boolean>> = new Map();
 
 	/**
@@ -458,8 +520,8 @@ class Dataview {
 	 * @param {string} viewId - The view ID.
 	 * @param {any} object - The object data.
 	 */
-	loadGroupList (rootId: string, blockId: string, viewId: string, object: any) {
-		const view = this.getView(rootId, blockId, viewId);
+	loadGroupList (rootId: string, blockId: string, viewId: string, object: any, effectiveView?: I.View, searchIds?: string[]) {
+		const view = effectiveView || this.getView(rootId, blockId, viewId);
 		const block = S.Block.getLeaf(rootId, blockId);
 
 		if (!view || !block) {
@@ -467,15 +529,20 @@ class Dataview {
 		};
 
 		const subId = S.Record.getGroupSubId(rootId, block.id, 'groups');
+		if (effectiveView) this.releaseBoardGroups(rootId, blockId);
 		const isCollection = U.Object.isCollectionLayout(object.layout);
-
-		S.Record.groupsClear(rootId, block.id);
 
 		const relation = S.Record.getRelationByKey(view.groupRelationKey);
 		if (!relation) {
 			return;
 		};
 
+		if (effectiveView && relation.format == I.RelationType.Object) {
+			this.loadObjectBoardGroups(rootId, blockId, view, object, searchIds);
+			return;
+		};
+
+		S.Record.groupsClear(rootId, block.id);
 		const groupOrder: any = {};
 		const el = block.content.groupOrder.find(it => it.viewId == view.id);
 		const filters = this.getFilteredFilters(view.filters).map(it => this.filterMapper(it, { rootId }));
@@ -534,6 +601,12 @@ class Dataview {
 				break;
 			};
 
+			case I.RelationType.Object: {
+				value = Relation.getArrayValue(value);
+				filter.condition = value.length ? I.FilterCondition.In : I.FilterCondition.Empty;
+				filter.value = value.length ? value : null;
+				break;
+			};
 			case I.RelationType.MultiSelect:
 			case I.RelationType.Select: {
 				value = Relation.getArrayValue(value);
@@ -555,9 +628,9 @@ class Dataview {
 	 * @param {boolean} withHidden - Whether to include hidden groups.
 	 * @returns {any[]} The list of groups.
 	 */
-	getGroups (rootId: string, blockId: string, viewId: string, withHidden: boolean) {
-		const groups = U.Common.objectCopy(S.Record.getGroups(rootId, blockId));
-		const ret = this.applyGroupOrder(rootId, blockId, viewId, groups);
+	getGroups (rootId: string, blockId: string, viewId: string, withHidden: boolean, isObjectGroup = false): any[] {
+		const groups = U.Common.objectCopy(S.Record.getGroups(rootId, this.getBoardGroupStoreId(blockId, isObjectGroup)));
+		const ret = isObjectGroup ? groups : this.applyGroupOrder(rootId, blockId, viewId, groups);
 
 		return !withHidden ? ret.filter(it => !it.isHidden) : ret;
 	};
@@ -580,12 +653,12 @@ class Dataview {
 	 * @param {string} groupId - The group ID.
 	 * @returns {boolean} True if the group is "No value" and has no objects.
 	 */
-	isGroupHiddenEmpty (rootId: string, blockId: string, groupId: string): boolean {
+	isGroupHiddenEmpty (rootId: string, blockId: string, groupId: string, isObjectGroup = false): boolean {
 		if (!this.isEmptyGroup(groupId)) {
 			return false;
 		};
 
-		const subId = S.Record.getGroupSubId(rootId, blockId, groupId);
+		const subId = this.getBoardSubId(rootId, blockId, groupId, isObjectGroup);
 
 		// Records count too: an optimistic insert or drop shows the group before the counters arrive
 		const check = () => !S.Record.getMeta(subId, '').total && !S.Record.getRecordIds(subId, '').length;
@@ -683,6 +756,35 @@ class Dataview {
 	 * @param {string} viewId - The view ID.
 	 * @param {any[]} groups - The new group list.
 	 */
+	getBoardObjectOrder (rootId: string, blockId: string, viewId: string, groupId: string): string[] | undefined {
+		const key = this.objectBoardRelationKey(rootId, blockId);
+		if (!key) return undefined;
+		return readBoardPreferences(rootId, blockId, viewId).orders[key]?.[groupId] || [];
+	};
+
+	saveBoardObjectOrder (rootId: string, blockId: string, viewId: string, orders: any[]): boolean {
+		const key = this.objectBoardRelationKey(rootId, blockId);
+		if (!key) return false;
+		const prefs = readBoardPreferences(rootId, blockId, viewId);
+		const next = { ...prefs.orders[key] };
+		orders.forEach(it => next[it.groupId] = [ ...it.objectIds ]);
+		writeBoardPreferences(rootId, blockId, viewId, { orders: { ...prefs.orders, [key]: next } });
+		return true;
+	};
+
+	saveGroupOrder (rootId: string, blockId: string, viewId: string, groups: any[]) {
+		const key = this.objectBoardRelationKey(rootId, blockId);
+		if (key) {
+			const prefs = readBoardPreferences(rootId, blockId, viewId);
+			const next = groups.map(({ groupId, index, isHidden, bgColor }) => ({ groupId, index, isHidden, bgColor }));
+			const ids = new Set(next.map(it => it.groupId));
+			writeBoardPreferences(rootId, blockId, viewId, { groups: { ...prefs.groups, [key]: [ ...next, ...(prefs.groups[key] || []).filter(it => !ids.has(it.groupId)) ] } });
+			return;
+		};
+		this.groupUpdate(rootId, blockId, viewId, groups);
+		C.BlockDataviewGroupOrderUpdate(rootId, blockId, { viewId, groups });
+	};
+
 	groupUpdate (rootId: string, blockId: string, viewId: string, groups: any[]) {
 		const block = S.Block.getLeaf(rootId, blockId);
 		if (!block) {
@@ -767,7 +869,7 @@ class Dataview {
 	 * @param {string[]} records - The record IDs.
 	 * @returns {string[]} The ordered record IDs.
 	 */
-	applyObjectOrder (rootId: string, blockId: string, viewId: string, groupId: string, records: string[]): string[] {
+	applyObjectOrder (rootId: string, blockId: string, viewId: string, groupId: string, records: string[], isObjectGroup = false): string[] {
 		records = records || [];
 
 		if (!viewId || !records.length) {
@@ -779,16 +881,19 @@ class Dataview {
 			return records;
 		};
 
-		const el = block.content.objectOrder.find(it => (it.viewId == viewId) && (groupId ? it.groupId == groupId : true));
+		const localOrder = isObjectGroup && groupId ? (this.getBoardObjectOrder(rootId, blockId, viewId, groupId) || []) : undefined;
+		if (localOrder !== undefined && this.getFilteredSorts(this.getView(rootId, blockId, viewId)?.sorts || []).length) return records;
+		const el = localOrder !== undefined ? { objectIds: localOrder } : block.content.objectOrder.find(it => (it.viewId == viewId) && (groupId ? it.groupId == groupId : true));
 		if (!el) {
 			return records;
 		};
 
-		const objectIds = el.objectIds || [];
+		const objectIds: string[] = el.objectIds || [];
+		const order = new Map(objectIds.map((id, index) => [ id, index ]));
 
 		records.sort((c1: any, c2: any) => {
-			const idx1 = objectIds.indexOf(c1);
-			const idx2 = objectIds.indexOf(c2);
+			const idx1 = order.get(c1) ?? -1;
+			const idx2 = order.get(c2) ?? -1;
 
 			if (idx1 > idx2) return 1;
 			if (idx1 < idx2) return -1;
@@ -816,9 +921,9 @@ class Dataview {
 	 * @param {string} [groupId] - The group ID.
 	 * @returns {any} The details object.
 	 */
-	getDetails (rootId: string, blockId: string, objectId: string, viewId?: string, groupId?: string): any {
+	getDetails (rootId: string, blockId: string, objectId: string, viewId?: string, groupId?: string, effectiveView?: I.View): any {
 		const relations = Relation.getSetOfObjects(rootId, objectId, I.ObjectLayout.Relation);
-		const view = this.getView(rootId, blockId, viewId);
+		const view = effectiveView || this.getView(rootId, blockId, viewId);
 		const conditions = [
 			I.FilterCondition.Equal,
 			I.FilterCondition.GreaterOrEqual,
@@ -841,7 +946,7 @@ class Dataview {
 
 		if (hasGroupValue) {
 			if (groupId) {
-				const group = S.Record.getGroup(rootId, blockId, groupId);
+				const group = this.getBoardGroup(rootId, blockId, groupId, !!effectiveView && S.Record.getRelationByKey(view.groupRelationKey)?.format == I.RelationType.Object);
 				if (group) {
 					details[view.groupRelationKey] = group.value;
 				};

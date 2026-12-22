@@ -10,7 +10,9 @@ const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const { rootId, blockId, groupId, getView } = data;
 	const view = getView();
 	const n = useRef(0);
-	const group = S.Record.getGroup(rootId, blockId, groupId);
+	const isObjectGroup = S.Record.getRelationByKey(view.groupRelationKey)?.format == I.RelationType.Object;
+	const groupStoreId = Dataview.getBoardGroupStoreId(blockId, isObjectGroup);
+	const group = Dataview.getBoardGroup(rootId, blockId, groupId, isObjectGroup);
 	const colorRef = useRef(group?.bgColor);
 	const isHiddenRef = useRef(group?.isHidden);
 
@@ -72,7 +74,7 @@ const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
 	const save = () => {
 		const relation = S.Record.getRelationByKey(view.groupRelationKey);
-		const groups = S.Record.getGroups(rootId, blockId);
+		const groups = S.Record.getGroups(rootId, groupStoreId);
 		const update: any[] = [];
 
 		groups.forEach((it: any, i: number) => {
@@ -84,9 +86,8 @@ const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			update.push(item);
 		});
 
-		S.Record.groupsSet(rootId, blockId, update);
-		Dataview.groupUpdate(rootId, blockId, view.id, update);
-		C.BlockDataviewGroupOrderUpdate(rootId, blockId, { viewId: view.id, groups: update });
+		S.Record.groupsSet(rootId, groupStoreId, update);
+		Dataview.saveGroupOrder(rootId, blockId, view.id, update);
 
 		if (!view.groupBackgroundColors && colorRef.current) {
 			Dataview.viewUpdate(rootId, blockId, view.id, { groupBackgroundColors: true });

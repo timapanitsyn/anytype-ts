@@ -2,6 +2,7 @@ import React, { forwardRef, useRef, useEffect, useLayoutEffect, useImperativeHan
 import { motion, AnimatePresence } from 'motion/react';
 import { Icon, LoadMore, Cell } from 'Component';
 import Card from './card';
+import { cardInstanceId } from './drag';
 import * as I from 'Interface';
 
 interface Props extends I.ViewComponent {
@@ -11,6 +12,7 @@ interface Props extends I.ViewComponent {
 	isHiddenEmpty?: () => boolean;
 	onHiddenChange?: () => void;
 	onDragStartColumn?: (e: any, groupId: string) => void;
+	onRemoveCard?: (groupId: string, record: any) => void;
 	onDragStartCard?: (e: any, groupId: string, record: any) => void;
 	getSubId?: () => string;
 };
@@ -18,6 +20,16 @@ interface Props extends I.ViewComponent {
 interface RefProps {
 	getItems: () => any[];
 	forceUpdate: () => void;
+	isComplete: () => boolean;
+};
+
+// Column IDs are stable across reloads. Serialize each Object-column lifecycle
+// so a late unsubscribe cannot remove a newly mounted subscription.
+const columnOperations = new Map<string, Promise<void>>();
+const enqueueColumnOperation = (subId: string, operation: () => Promise<void>) => {
+	const next = (columnOperations.get(subId) || Promise.resolve()).then(operation);
+	columnOperations.set(subId, next);
+	next.finally(() => { if (columnOperations.get(subId) === next) columnOperations.delete(subId); });
 };
 
 const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
@@ -28,6 +40,7 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 	} = props;
 	const view = getView();
 	const { coverRelationKey, hideIcon } = view;
+	const isObjectGroup = S.Record.getRelationByKey(view.groupRelationKey)?.format == I.RelationType.Object;
 	const target = getTarget();
 	const subId = getSubId();
 	const { total } = S.Record.getMeta(subId, '');
@@ -35,17 +48,22 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 	const head = {};
 	const cn = [ 'column' ];
 	const cnbg = [];
-	const group = S.Record.getGroup(rootId, block.id, id);
+	const group = Dataview.getBoardGroup(rootId, block.id, id, isObjectGroup);
 	const order = (block.content.groupOrder || []).find(it => it.viewId == view.id);
-	const orderGroup = (order?.groups || []).find(it => it.groupId == id) || {};
+	const orderGroup = isObjectGroup ? {} : (order?.groups || []).find(it => it.groupId == id) || {};
 	const isAllowedObject = props.isAllowedObject();
+	const detailsSubId = isObjectGroup ? Dataview.getBoardGroupDetailsSubId(rootId, block.id) || subId : subId;
+	const linked = isObjectGroup && !Dataview.isEmptyGroup(id) ? S.Detail.get(detailsSubId, id, [ 'name', 'isArchived', 'isDeleted' ]) : null;
+	const unavailable = linked && (linked._empty_ || linked.isDeleted || linked.isArchived);
 	const tooltip = Dataview.getCreateTooltip(rootId, block.id, target.id, view.id);
 	const nodeRef = useRef(null);
 	const offset = useRef(0);
+	const mounted = useRef(true);
+	const loaded = useRef(false);
 
 	if (view.groupBackgroundColors) {
 		cn.push('withColor');
-		cnbg.push(`bgColor bgColor-${orderGroup.bgColor || group.bgColor || 'grey'}`);
+		cnbg.push(`bgColor bgColor-${orderGroup.bgColor || group?.bgColor || 'grey'}`);
 	};
 
 	// "No value" stays mounted to keep its subscription, see Dataview.isGroupHiddenEmpty.
@@ -71,7 +89,7 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 		};
 
 		const el = block.content.objectOrder.find(it => (it.viewId == view.id) && (it.groupId == id));
-		const objectIds = el ? el.objectIds || [] : [];
+		const objectIds = Dataview.getBoardObjectOrder(rootId, block.id, view.id, id) ?? (el ? el.objectIds || [] : []);
 		const subId = getSubId();
 		const limit = getLimit() + offset.current;
 		const filters: I.Filter[] = [
@@ -81,7 +99,7 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 		const sorts: I.Sort[] = [].concat(Dataview.getFilteredSorts(view.sorts));
 		const searchIds = getSearchIds();
 
-		if (objectIds.length) {
+		if (objectIds.length && (!isObjectGroup || !sorts.length)) {
 			sorts.unshift({ relationKey: 'id', type: I.SortType.Custom, customOrder: objectIds });
 		};
 
@@ -93,19 +111,24 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 			S.Record.recordsSet(subId, '', []);
 		};
 
-		U.Subscription.destroyList([ subId ], false, () => {
+		loaded.current = false;
+		const subscribe = (done: () => void) => U.Subscription.destroyList([ subId ], false, () => {
+			if (!mounted.current) { done(); return; };
 			U.Subscription.subscribe({
 				subId,
-				filters: filters.map(it => Dataview.filterMapper(it, { rootId })),
-				sorts: sorts.map(it => Dataview.sortMapper(it)),
+				filters: filters.map(it => Dataview.filterMapper(U.Common.objectCopy(it), { rootId })),
+				sorts: sorts.map(it => Dataview.sortMapper(U.Common.objectCopy(it))),
 				keys: getKeys(view.id),
 				sources: target.setOf || [],
 				limit,
 				collectionId: (isCollection ? target.id : ''),
-			}, () => {
-				S.Record.recordsSet(subId, '', applyObjectOrder(id, S.Record.getRecordIds(subId, '')));
+			}, message => {
+				loaded.current = !message?.error?.code && !!message?.counters;
+				if (mounted.current) S.Record.recordsSet(subId, '', applyObjectOrder(id, [ ...S.Record.getRecordIds(subId, '') ]));
+				done();
 			});
 		});
+		enqueueColumnOperation(subId, () => new Promise(resolve => subscribe(resolve)));
 	};
 
 	const getItems = () => {
@@ -171,7 +194,12 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 	});
 
 	useEffect(() => {
+		mounted.current = true;
 		load(true);
+		return () => {
+			mounted.current = false;
+			enqueueColumnOperation(subId, () => new Promise(resolve => U.Subscription.destroyList([ subId ], true, resolve)));
+		};
 	}, []);
 
 	// Only "No value" flips, and the board sizes itself after it renders: tell it about changes, not mounts.
@@ -185,6 +213,7 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 
 	useImperativeHandle(ref, () => ({
 		getItems,
+		isComplete: () => loaded.current && getItems().length === S.Record.getMeta(getSubId(), '').total,
 		forceUpdate: () => setDummy(v => v + 1),
 	}));
 
@@ -210,10 +239,10 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 							onDragStart={e => onDragStartColumn(e, id)}
 							onClick={onMore}
 						>
-							<Cell 
+							{unavailable ? <span title={id}>{translate('blockDataviewCalendarUnresolvedGroup')}</span> : <Cell
 								id={`board-head-${id}`} 
 								rootId={rootId}
-								subId={subId}
+								subId={detailsSubId}
 								block={block}
 								relationKey={view.groupRelationKey} 
 								viewType={I.ViewType.Grid}
@@ -222,7 +251,7 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 								arrayLimit={4}
 								withName={true}
 								placeholder={translate('commonUncategorized')}
-							/>
+							/>}
 						</div>
 
 						<div className="side right">
@@ -239,7 +268,7 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 				<div className="bg">
 					{items.map((item: any, i: number) => (
 						<Card
-							ref={ref => onRefRecord(ref, item.id)}
+							ref={ref => onRefRecord(ref, isObjectGroup ? cardInstanceId(id, item.id) : item.id)}
 							key={[ 'board', view.id, id, item.id ].join('-')}
 							{...props}
 							id={item.id}

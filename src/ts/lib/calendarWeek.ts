@@ -88,11 +88,10 @@ export const useCalendarPreferences = (key: string): CalendarPreferences => {
 	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 };
 
+export const getCalendarWeekRelationTypes = (color: boolean) => color ? [ I.RelationType.Select, I.RelationType.MultiSelect ] : [ I.RelationType.Select, I.RelationType.MultiSelect, I.RelationType.Object ];
+
 export const getCalendarWeekRelationOptions = (rootId: string, blockId: string, color: boolean) => {
-	const types = [ I.RelationType.Select, I.RelationType.MultiSelect ];
-	if (!color) {
-		types.push(I.RelationType.Object);
-	};
+	const types = getCalendarWeekRelationTypes(color);
 	const setOf = Relation.getSetOfObjects(rootId, rootId, I.ObjectLayout.Relation);
 	const relations = setOf.concat(S.Record.getDataviewRelations(rootId, blockId));
 	const options = relations.filter(it => it && types.includes(it.format) && !it.isHidden && !it.isDeleted && !it.isArchived);

@@ -1,7 +1,8 @@
 import React, { useRef } from 'react';
-import { Cell, IconObject, ObjectName, DropTarget } from 'Component';
+import { Cell, Icon, IconObject, ObjectName, DropTarget, SelectionTarget } from 'Component';
 import * as I from 'Interface';
 import { canWrite, weekRelations } from './week';
+import { weekSelectionId } from '../board/drag';
 
 interface Props extends I.ViewComponent {
 	record: any;
@@ -9,13 +10,15 @@ interface Props extends I.ViewComponent {
 	targetId: string;
 	colorRelationKey: string;
 	canDrag: boolean;
+	grouped?: boolean;
+	onRemoveFromRow?: () => void;
 	onWeekDragStart: (e: any, record: any, node: HTMLElement) => void;
 };
 
 const COLORS = [ 'grey', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'ice', 'teal', 'lime' ];
 
 const WeekCard = (props: Props) => {
-	const { record, subId, targetId, colorRelationKey, canDrag, readonly, getView, rootId, onContext, onWeekDragStart } = props;
+	const { record, subId, targetId, colorRelationKey, canDrag, readonly, getView, rootId, block, isInline, grouped, onRemoveFromRow, onContext, onWeekDragStart } = props;
 	const view = getView();
 	const nodeRef = useRef<HTMLDivElement>(null);
 	const relations = weekRelations(props);
@@ -31,10 +34,17 @@ const WeekCard = (props: Props) => {
 		cn.push(`weekColor-${color}`);
 	};
 
-	const onOpen = (e: any) => U.Object.openConfig(e, record);
-	const content = (
+	const onOpen = (e: any) => {
+		if (grouped && ((e.ctrlKey || e.metaKey || e.shiftKey) || keyboard.isSelectionClearDisabled)) return;
+		U.Object.openConfig(e, record);
+	};
+	let content = (
 		<div className={cn.join(' ')}>
 			<div className="weekCardName">
+			{onRemoveFromRow && <Icon name="common/close" size={14} className="removeFromRow" withBackground={true}
+				tooltipParam={{ text: translate('blockDataviewCalendarRemoveFromRow') }}
+				onMouseDown={e => e.stopPropagation()}
+				onClick={e => { e.preventDefault(); e.stopPropagation(); onRemoveFromRow(); }} />}
 				{view.hideIcon ? null : <IconObject id={`${idPrefix}-icon`} object={record} size={16} canEdit={canEditTask} noClick={true} />}
 				<ObjectName object={record} />
 			</div>
@@ -68,6 +78,10 @@ const WeekCard = (props: Props) => {
 		</div>
 	);
 
+	if (grouped && !isInline) {
+		content = <SelectionTarget id={weekSelectionId(block.id, targetId, record.id)} type={I.SelectType.Record}>{content}</SelectionTarget>;
+	};
+
 	return (
 		<div ref={nodeRef} id={`record-${targetId}`} className="record weekCard" draggable={draggable}
 			{...U.Common.dataProps({ id: record.id })}
@@ -78,6 +92,7 @@ const WeekCard = (props: Props) => {
 				if (draggable) onWeekDragStart(e, record, nodeRef.current);
 				else e.preventDefault();
 			}}>
+
 			{canDrag ? <DropTarget rootId={rootId} id={targetId} dropType={I.DropType.Record} viewType={view.type}>{content}</DropTarget> : content}
 		</div>
 	);

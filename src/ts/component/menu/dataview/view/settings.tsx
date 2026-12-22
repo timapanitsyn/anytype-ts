@@ -123,7 +123,7 @@ const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		};
 		// Navigating into Calendar Layout can change purely local preferences.
 		// Preserve normal name saves, including edits to or from an empty name.
-		if (view.type == I.ViewType.Calendar && nameValue.current === view.name) {
+		if ([ I.ViewType.Calendar, I.ViewType.Board ].includes(view.type) && nameValue.current === view.name) {
 			return;
 		};
 

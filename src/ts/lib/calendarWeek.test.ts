@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Storage from 'Lib/storage';
 import UtilDate from './util/date';
-import { calendarPreferenceKey, formatCalendarWeekRange, getCalendarWeek, readCalendarPreferences, selectCalendarMonth, shiftCalendarWeek, subscribeCalendarPreferences, writeCalendarPreferences } from './calendarWeek';
+import * as I from 'Interface';
+import { calendarPreferenceKey, formatCalendarWeekRange, getCalendarWeek, getCalendarWeekRelationTypes, readCalendarPreferences, selectCalendarMonth, shiftCalendarWeek, subscribeCalendarPreferences, writeCalendarPreferences } from './calendarWeek';
 
 vi.mock('Lib/storage', () => ({ default: { get: vi.fn(), set: vi.fn() } }));
 
@@ -99,5 +100,13 @@ describe('calendar week dates', () => {
 		expect(dateParts(shiftCalendarWeek(shiftCalendarWeek(spring, 1), -1))).toEqual(dateParts(spring));
 		expect(dateParts(selectCalendarMonth(UtilDate.timestamp(2024, 1, 31), 2024, 2))).toEqual({ y: 2024, m: 2, d: 29 });
 		expect(dateParts(selectCalendarMonth(UtilDate.timestamp(2024, 2, 29), 2025, 2))).toEqual({ y: 2025, m: 2, d: 28 });
+	});
+});
+
+
+describe('Week property selection and creation formats', () => {
+	it('allows linked objects for row grouping but limits color to select properties', () => {
+		expect(getCalendarWeekRelationTypes(false)).toEqual([ I.RelationType.Select, I.RelationType.MultiSelect, I.RelationType.Object ]);
+		expect(getCalendarWeekRelationTypes(true)).toEqual([ I.RelationType.Select, I.RelationType.MultiSelect ]);
 	});
 });

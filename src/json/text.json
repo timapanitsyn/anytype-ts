@@ -920,6 +920,13 @@
 	"blockDataviewBoardOpenViewMenu": "Open View menu",
 
 	"blockDataviewBoardColumnSettings": "Column settings",
+	"blockDataviewCalendarRemoveFromRow": "Remove from row",
+	"blockDataviewBoardMoveHere": "Move here",
+	"blockDataviewBoardAddHere": "Add here",
+	"blockDataviewBoardRemoveFromColumn": "Remove from column",
+	"blockDataviewBoardDropConflict": "The card changed during the move. Try again.",
+	"blockDataviewBoardDropIncomplete": "Load the full column to reorder cards.",
+	"blockDataviewBoardDropFailed": "Couldn’t save the change.",
 	"blockDataviewSelectTemplate": "Choose a template",
 	"blockDataviewNewTemplate": "New Template",
 	"blockDataviewNoTemplates": "No templates",

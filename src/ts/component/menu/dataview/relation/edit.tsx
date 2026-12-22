@@ -424,7 +424,7 @@ const MenuDataviewRelationEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 				...data,
 				filter: '',
 				value: format,
-				options: U.Menu.getRelationTypes(),
+				options: U.Menu.getRelationTypes().filter(it => !data.restrictCreateTypes || !data.types?.length || data.types.includes(Number(it.id))),
 				noFilter: true,
 				onSelect: (e: any, item: any) => {
 					setFormat(item.id);

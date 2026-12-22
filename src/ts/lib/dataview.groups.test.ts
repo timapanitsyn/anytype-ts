@@ -289,3 +289,21 @@ describe('Dataview.moveGroup', () => {
 	});
 
 });
+
+
+describe('Object board scope and native widgets', () => {
+	it('keeps Object groups and empty-column counters separate from a native widget on the same board', () => {
+		reset();
+		groups = [{ id: 'empty' }, { id: 'status' }];
+		groupOrder = [];
+		const objectBlock = Dataview.getBoardGroupStoreId(BLOCK, true);
+		boards.set(key(ROOT, objectBlock), { groups: [{ id: 'empty' }, { id: 'linked-object' }], groupOrder: [] });
+		const objectEmptySub = Dataview.getBoardSubId(ROOT, BLOCK, 'empty', true);
+		runInAction(() => meta.set(key(objectEmptySub, ''), 2));
+		expect(Dataview.getGroups(ROOT, BLOCK, VIEW, false, true).map(it => it.id)).toEqual([ 'empty', 'linked-object' ]);
+		expect(Dataview.getWidgetGroups(ROOT, BLOCK, VIEW, 2).groups.map(it => it.id)).toEqual([ 'empty', 'status' ]);
+		expect(Dataview.isGroupHiddenEmpty(ROOT, BLOCK, 'empty', true)).toBe(false);
+		expect(Dataview.isGroupHiddenEmpty(ROOT, BLOCK, 'empty')).toBe(true);
+		boards.clear();
+	});
+});

@@ -4,6 +4,7 @@ import { getRange } from 'selection-ranges';
 import * as I from 'Interface';
 import * as M from 'Model';
 import { focus } from 'Lib/focus';
+import { getSelectionObjectId } from '../block/dataview/view/board/drag';
 
 interface Props {
 	children?: ReactNode;
@@ -23,6 +24,7 @@ interface TextSelectionState {
 
 interface SelectionRefProps {
 	get(type: I.SelectType): string[];
+	getRecordInstances(): string[];
 	getForClick(id: string, withChildren: boolean, save: boolean): string[];
 	set(type: I.SelectType, ids: string[]): void;
 	clear(): void;
@@ -991,6 +993,46 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 		return ret;
 	};
 
+	// Selection geometry uses the board instance ID, while record commands still use the object ID.
+	const getObjectSelection = (type: I.SelectType, withChildren?: boolean): string[] => {
+		const list = get(type, withChildren);
+		return type == I.SelectType.Record ? U.Common.arrayUnique(list.map(id => getSelectionObjectId(id))) : list;
+	};
+
+	const setObjectSelection = (type: I.SelectType, list: string[]) => {
+		if (type != I.SelectType.Record) {
+			set(type, list);
+			return;
+		};
+		const current = get(type);
+		const wanted = new Set(list);
+		const next = current.filter(id => wanted.has(getSelectionObjectId(id)));
+		const represented = new Set(next.map(id => getSelectionObjectId(id)));
+		const missing = Array.from(wanted).filter(id => !represented.has(id));
+		const container = missing.length ? getPageContainer() : null;
+		let instances: Map<string, string> | null = null;
+		for (const id of missing) {
+			// Native record selections have a directly addressable target. Build the instance map only
+			// when an object ID has no ordinary selection target in the current page.
+			const nativeTarget = U.Dom.get(`selectionTarget-${id}`);
+			if (nativeTarget && container?.contains(nativeTarget) && nativeTarget.getAttribute('data-type') == I.SelectType.Record) {
+				next.push(id);
+				continue;
+			};
+			if (!instances) {
+				instances = new Map();
+				const targets = U.Dom.selectAll(`.selectionTarget[data-type="${I.SelectType.Record}"]`, container);
+				for (const target of targets) {
+					const instanceId = target.getAttribute('data-id') || '';
+					const objectId = getSelectionObjectId(instanceId);
+					if (instanceId && !instances.has(objectId)) instances.set(objectId, instanceId);
+				};
+			};
+			next.push(instances.get(id) || id);
+		};
+		set(type, next);
+	};
+
 	// Used to click and set selection automatically in block menu for example
 	const getForClick = (id: string, withChildren: boolean, save: boolean): string[] => {
 		// The children cache is rebuilt only on selection mousedown, which gripper clicks and
@@ -1152,9 +1194,10 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	}, []);
 
 	useImperativeHandle(ref, () => ({
-		get,
+		get: getObjectSelection,
+		getRecordInstances: () => get(I.SelectType.Record),
 		getForClick,
-		set,
+		set: setObjectSelection,
 		clear,
 		scrollToElement,
 		renderSelection,

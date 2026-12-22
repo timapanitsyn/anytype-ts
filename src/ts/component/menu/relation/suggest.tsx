@@ -209,7 +209,7 @@ const MenuRelationSuggest = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 					canEdit: true,
 					addParam: { 
 						name: filter,
-						format: item.isType ? item.id : I.RelationType.LongText,
+						format: item.isType ? item.id : (data.restrictCreateTypes && types.length ? types[0] : I.RelationType.LongText),
 					},
 					onChange: () => close(),
 					addCommand: (rootId: string, blockId: string, item: any) => onAdd(item),

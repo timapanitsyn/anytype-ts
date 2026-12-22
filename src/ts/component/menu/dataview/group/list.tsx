@@ -6,6 +6,7 @@ import { restrictToVerticalAxis, restrictToFirstScrollableAncestor } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { Icon, Switch, Cell } from 'Component';
 import * as I from 'Interface';
+import { getEffectiveBoardView } from 'Lib/boardGrouping';
 
 const HEIGHT = 28;
 const LIMIT = 20;
@@ -15,8 +16,10 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const { param, getId, setActive, onKeyDown, position } = props;
 	const { data } = param;
 	const { readonly, rootId, blockId, getView } = data;
-	const view = getView();
+	const view = getEffectiveBoardView(rootId, blockId, getView(), data.getTarget?.()?.id);
 	const block = S.Block.getLeaf(rootId, blockId);
+	const isObjectGroup = S.Record.getRelationByKey(view.groupRelationKey)?.format == I.RelationType.Object;
+	const groupStoreId = Dataview.getBoardGroupStoreId(blockId, isObjectGroup);
 	const allowedView = S.Block.checkFlags(rootId, blockId, [ I.RestrictionDataview.View ]);
 	const cache = useRef(null);
 	const listRef = useRef(null);
@@ -29,7 +32,7 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	);
 
 	const getItems = () => {
-		return Dataview.getGroups(rootId, blockId, view.id, true);
+		return Dataview.getGroups(rootId, blockId, view.id, true, isObjectGroup);
 	};
 
 	const rebind = () => {
@@ -92,7 +95,7 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		const newIndex = ids.indexOf(over.id);
 			
 		n.current = newIndex;
-		S.Record.groupsSet(rootId, blockId, arrayMove(items, oldIndex, newIndex));
+		S.Record.groupsSet(rootId, groupStoreId, arrayMove(items, oldIndex, newIndex));
 		save();
 
 		keyboard.disableSelection(false);
@@ -101,25 +104,25 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const onSwitch = (e: any, item: any, v: boolean) => {
 		e.stopPropagation();
 
-		const items = S.Record.getGroups(rootId, blockId);
+		const items = S.Record.getGroups(rootId, groupStoreId);
 		const current = items.find(it => it.id == item.id);
 
-		current.isHidden = !v;
+		if (!current) return;
+		S.Record.groupsSet(rootId, groupStoreId, items.map(it => it.id == item.id ? { ...it, isHidden: !v } : it));
 		save();
 	};
 
 	const save = () => {
 		const view = getView();
-		const items = S.Record.getGroups(rootId, blockId);
+		const items = S.Record.getGroups(rootId, groupStoreId);
 		const update: any[] = [];
 
 		items.forEach((it: any, i: number) => {
 			update.push({ ...it, groupId: it.id, index: i });
 		});
 
-		S.Record.groupsSet(rootId, blockId, items);
-		Dataview.groupUpdate(rootId, blockId, view.id, update);
-		C.BlockDataviewGroupOrderUpdate(rootId, blockId, { viewId: view.id, groups: update });
+		S.Record.groupsSet(rootId, groupStoreId, items);
+		Dataview.saveGroupOrder(rootId, blockId, view.id, update);
 	};
 
 	const onScroll = ({ scrollTop }) => {
@@ -140,7 +143,9 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id, disabled: !allowedView });
 		const canHide = allowedView;
 		const canEdit = !readonly && allowedView;
-		const subId = S.Record.getSubId(rootId, [ blockId, item.id ].join(':'));
+		const subId = (isObjectGroup ? Dataview.getBoardGroupDetailsSubId(rootId, blockId) : '') || S.Record.getSubId(rootId, [ blockId, item.id ].join(':'));
+		const linked = isObjectGroup && !Dataview.isEmptyGroup(item.id) ? S.Detail.get(subId, item.id, [ 'name', 'isArchived', 'isDeleted' ]) : null;
+		const unavailable = linked && (linked._empty_ || linked.isDeleted || linked.isArchived);
 		const cn = [ 'item' ];
 		const head = {};
 		const style = {
@@ -167,7 +172,7 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			>
 				{allowedView ? <Icon name="common/dnd" /> : ''}
 				<span className="clickable">
-					<Cell 
+					{unavailable ? <span title={item.id}>{translate('blockDataviewCalendarUnresolvedGroup')}</span> : <Cell
 						id={`menu-group-${item.id}`} 
 						rootId={rootId}
 						subId={subId}
@@ -179,7 +184,7 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 						arrayLimit={4}
 						withName={true}
 						placeholder={translate('commonUncategorized')}
-					/>
+					/>}
 				</span>
 				{canHide ? (
 					<Switch 

@@ -2,10 +2,13 @@ import React, { forwardRef, useRef, useState, useEffect, useImperativeHandle, Mo
 import { motion, AnimatePresence } from 'motion/react';
 import { Cell, SelectionTarget, ObjectCover, Icon } from 'Component';
 import * as I from 'Interface';
+import { cardInstanceId, boardSelectionId } from './drag';
+import { canWrite } from '../calendar/week';
 
 interface Props extends I.ViewComponent {
 	id: string;
 	groupId: string;
+	onRemoveCard?: (groupId: string, record: any) => void;
 	onDragStartCard?: (e: any, groupId: any, record: any) => void;
 };
 
@@ -13,7 +16,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 
 	const {
 		rootId, block, groupId, id, isPopup, isInline, getView, onContext, onRefCell, getIdPrefix, getVisibleRelations, getCoverObject, onEditModeClick, canCellEdit,
-		onDragStartCard, onCellClick,
+		onDragStartCard, onCellClick, onRemoveCard, readonly, getKeys,
 	} = props;
 	const nodeRef = useRef(null);
 	const [ isEditing, setIsEditing ] = useState(false);
@@ -21,15 +24,19 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 	const view = getView();
 	const { coverFit, hideIcon } = view;
 	const relations = getVisibleRelations();
-	const idPrefix = getIdPrefix();
-	const subId = S.Record.getGroupSubId(rootId, block.id, groupId);
-	const record = S.Detail.get(subId, id, relations.map(it => it.relationKey));
+	const groupRelation = S.Record.getRelationByKey(view.groupRelationKey);
+	const isObjectGroup = groupRelation?.format == I.RelationType.Object;
+	const instanceId = isObjectGroup ? cardInstanceId(groupId, id) : id;
+	const idPrefix = isObjectGroup ? `${getIdPrefix()}:${groupId}` : getIdPrefix();
+	const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectGroup);
+	const record = S.Detail.get(subId, id, getKeys(view.id));
 
 	const cn = [ 'card', U.Data.layoutClass(record.id, record.layout) ];
 	const { done } = record;
 	const cover = getCoverObject(id);
 	const relationName: any = S.Record.getRelationByKey('name') || {};
 	const canEdit = canCellEdit(relationName, record);
+	const canRemove = isObjectGroup && !Dataview.isEmptyGroup(groupId) && canWrite(readonly, groupRelation, record);
 
 	if (coverFit) {
 		cn.push('coverFit');
@@ -43,15 +50,15 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 		e.preventDefault();
 
 		const selection = S.Common.getRef('selectionProvider');
-		const subId = S.Record.getGroupSubId(rootId, block.id, groupId);
+		const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectGroup);
 		const record = S.Detail.get(subId, id);
 		const cb = {
 			0: () => U.Object.openConfig(e, record),
 			1: () => U.Object.openConfig(e, record),
-			2: () => onContext(e, record.id)
+			2: () => onContext(e, record.id, subId)
 		};
 
-		const ids = selection?.get(I.SelectType.Record) || [];
+		const ids = (isObjectGroup ? selection?.getRecordInstances?.() : selection?.get(I.SelectType.Record)) || [];
 		if (((e.ctrlKey || e.metaKey) && (ids.length > 1)) || keyboard.isSelectionClearDisabled) {
 			return;
 		};
@@ -62,7 +69,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 	};
 
 	const onCellClickHandler = (e: MouseEvent, vr: I.ViewRelation) => {
-		const subId = S.Record.getGroupSubId(rootId, block.id, groupId);
+		const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectGroup);
 		const record = S.Detail.get(subId, id);
 		const relation = S.Record.getRelationByKey(vr.relationKey);
 
@@ -73,7 +80,11 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 		e.preventDefault();
 		e.stopPropagation();
 
-		onCellClick?.(e, relation.relationKey, record.id, record);
+		if (isObjectGroup && relation.relationKey == 'name') {
+			onClick(e);
+			return;
+		};
+		onCellClick?.(e, relation.relationKey, record.id, record, isObjectGroup ? groupId : undefined);
 	};
 
 	const onDragStartCardHandler = (e: any) => {
@@ -82,7 +93,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 			return;
 		};
 
-		const subId = S.Record.getGroupSubId(rootId, block.id, groupId);
+		const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectGroup);
 		const relations = getVisibleRelations();
 		const record = S.Detail.get(subId, id, relations.map(it => it.relationKey));
 
@@ -110,6 +121,21 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 			<ObjectCover object={cover} isPopup={isPopup} />
 
 			<div className="inner">
+				{canRemove ? (
+					<Icon
+						name="common/close"
+						size={14}
+						className="removeFromColumn"
+						withBackground={true}
+						tooltipParam={{ text: translate('blockDataviewBoardRemoveFromColumn') }}
+						onMouseDown={e => e.stopPropagation()}
+						onClick={e => {
+							e.preventDefault();
+							e.stopPropagation();
+							onRemoveCard?.(groupId, record);
+						}}
+					/>
+				) : ''}
 				{relations.map((relation: any, i: number) => {
 					const id = Relation.cellId(idPrefix, relation.relationKey, record.id);
 					const isName = relation.relationKey == 'name';
@@ -145,7 +171,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 
 	if (!isInline) {
 		content = (
-			<SelectionTarget id={record.id} type={I.SelectType.Record}>
+			<SelectionTarget id={isObjectGroup ? boardSelectionId(block.id, groupId, record.id) : record.id} type={I.SelectType.Record}>
 				{content}
 			</SelectionTarget>
 		);
@@ -163,9 +189,9 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 		<AnimatePresence mode="popLayout">
 			<motion.div
 				ref={nodeRef} 
-				id={`record-${record.id}`}
+				id={`record-${instanceId}`}
 				className={cn.join(' ')} 
-				draggable={true}
+				draggable={!readonly}
 				onDragStart={onDragStartCardHandler}
 				onClick={e => onClick(e)}
 				onContextMenu={e => onContext(e, record.id, subId)}
@@ -174,13 +200,14 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 					transition: { duration: 0.2, delay: 0.1 },
 				})}
 			>
-				{canEdit && config.experimental ? (
+				{!isObjectGroup && canEdit && config.experimental ? (
 					<Icon
 						name="common/edit"
 						className={[ 'edit', isEditing ? 'enabled' : '' ].join(' ')}
-						onClick={e => onEditModeClick(e, record.id)}
+						onClick={e => onEditModeClick(e, record.id, isObjectGroup ? groupId : undefined)}
 					/>
 				) : ''}
+
 
 				{content}
 			</motion.div>

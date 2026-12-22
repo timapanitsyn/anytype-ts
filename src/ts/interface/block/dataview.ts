@@ -203,7 +203,7 @@ export interface ViewComponent {
 	toggleFilters?: () => void;
 	closeFilters?: () => void;
 	onTemplateMenu?: (e: any, dur: number) => void;
-	onCellClick?(e: any, key: string, id?: string, record?: any): void;
+	onCellClick?(e: any, key: string, id?: string, record?: any, groupId?: string): void;
 	onContext?(e: any, id: string, subId?: string): void;
 	onCellChange?: (id: string, key: string, value: any, callBack?: (message: any) => void) => void;
 	onDragRecordStart?: (e: any, id?: string) => void;
@@ -218,7 +218,7 @@ export interface ViewComponent {
 	onViewSettings?(): void;
 	getSearchIds?(): string[];
 	canCellEdit?(relation: any, record: any): boolean;
-	onEditModeClick?(e: any, id: string): void;
+	onEditModeClick?(e: any, id: string, groupId?: string): void;
 	setRecordEditingOn?(e: any, id: string): void;
 	setRecordEditingOff?(id: string): void;
 };

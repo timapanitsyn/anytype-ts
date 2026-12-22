@@ -95,6 +95,13 @@
 					.name { @include clamp3; }
 				}
 
+				.cardContent > .inner { position: relative; }
+				.removeFromColumn { position: absolute; top: 16px; right: 16px; z-index: 3; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); visibility: hidden; }
+				&.withCover .removeFromColumn { top: 12px; }
+				&:hover .removeFromColumn, &:has(.selectionTarget.isSelectionSelected) .removeFromColumn { visibility: visible; }
+				&:has(.removeFromColumn) .cellContent.isName { padding-right: 24px; }
+				&.isDragging .removeFromColumn, &.isClone .removeFromColumn { visibility: hidden; }
+
 				.selectionTarget.isSelectionSelected::after { left: 0px; width: 100%; border-radius: 8px; }
 			}
 			.card:last-child { margin: 0px; }
