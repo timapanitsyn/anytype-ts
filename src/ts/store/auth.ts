@@ -219,6 +219,10 @@ class AuthStore {
 	 */
 	accountSet (account: any) {
 		account = account || {};
+		const changedAccount = this.accountItem?.id !== account.id;
+		if (changedAccount) {
+			S.Discussions?.clear();
+		};
 		account.info = account.info || {};
 		account.status = account.status || {};
 		account.config = account.config || {};
@@ -231,6 +235,9 @@ class AuthStore {
 
 		if (account.id) {
 			Storage.set('accountId', account.id);
+		};
+		if (changedAccount) {
+			S.Discussions?.initialize();
 		};
 	};
 
@@ -332,6 +339,7 @@ class AuthStore {
 	 */
 	clearAll () {
 		this.accountItem = null;
+		S.Discussions?.clear();
 		this.jsonApiStatusItem = null;
 
 		this.accountListClear();

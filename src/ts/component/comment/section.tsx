@@ -7,11 +7,20 @@ import CommentActivity from './activity';
 import * as I from 'Interface';
 import { presence } from 'Lib/presence';
 import { chatStatus } from 'Lib/chatStatus';
+import { previousPageCursor } from 'Lib/util/chatWindow';
 
 const HIGHLIGHT_DURATION = 2000;
 
 const POST_LIMIT = 20;
 const SCROLL_THRESHOLD = 16;
+
+interface RevealTarget {
+	messageId: string;
+	discussionId?: string;
+	rootId: string;
+	spaceId: string;
+	isPopup: boolean;
+};
 
 const CommentSection = (props: I.CommentSectionProps) => {
 
@@ -19,6 +28,8 @@ const CommentSection = (props: I.CommentSectionProps) => {
 	const object = S.Detail.get(rootId, rootId, [ 'discussionId', 'isArchived' ]);
 	const [ localDiscussionId, setLocalDiscussionId ] = useState('');
 	const [ isExpanded, setIsExpanded ] = useState(false);
+	const [ loadedDiscussionId, setLoadedDiscussionId ] = useState('');
+	const [ pendingReveal, setPendingReveal ] = useState<RevealTarget | null>(null);
 	const isHiddenRef = useRef(false);
 	const discussionId = object.discussionId || localDiscussionId || '';
 	const subId = U.Comment.getSubId(targetType, discussionId || targetId);
@@ -27,12 +38,16 @@ const CommentSection = (props: I.CommentSectionProps) => {
 	const isBottom = useRef(false);
 	const isCreating = useRef(false);
 	const subscribedId = useRef('');
+	const loadTokenRef = useRef(0);
+	const mounted = useRef(false);
+	const pendingRevealRef = useRef<RevealTarget | null>(null);
+	const highlightTimerRef = useRef(0);
+	const highlightedElementRef = useRef<HTMLElement | null>(null);
 	const sectionRef = useRef<HTMLDivElement>(null);
 	const socialRef = useRef<HTMLDivElement>(null);
 	const scrollTimerRef = useRef(0);
 	const readStopTimerRef = useRef(0);
 	const isSectionVisibleRef = useRef(false);
-	const messageIdHandled = useRef(false);
 	const lastScrollTopRef = useRef(0);
 	const isTypingRef = useRef(false);
 	const scrolledItems = useRef<Set<string>>(new Set());
@@ -49,6 +64,18 @@ const CommentSection = (props: I.CommentSectionProps) => {
 	isOpenRef.current = isOpen;
 	const discussionIdRef = useRef(discussionId);
 	discussionIdRef.current = discussionId;
+	const rootIdRef = useRef(rootId);
+	rootIdRef.current = rootId;
+	const revealThreadRoot = pendingReveal && discussionId && S.Comment.getThreadRoot(subId, pendingReveal.messageId);
+
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+			window.clearTimeout(highlightTimerRef.current);
+			if (highlightedElementRef.current) U.Dom.removeClass(highlightedElementRef.current, 'isHighlighted');
+		};
+	}, []);
 
 	const resize = useCallback(() => {
 		props.resize?.();
@@ -347,7 +374,7 @@ const CommentSection = (props: I.CommentSectionProps) => {
 		return () => observer.disconnect();
 	}, [ updateSocialVisibility, readVisibleMessages ]);
 
-	const loadDeps = useCallback((messages: any[], callBack?: () => void) => {
+	const loadDeps = useCallback((messages: any[], callBack?: () => void, sidOverride?: string) => {
 		const ids = U.Comment.getDepsIds(messages);
 
 		if (!ids.length) {
@@ -355,7 +382,7 @@ const CommentSection = (props: I.CommentSectionProps) => {
 			return;
 		};
 
-		const sid = U.Comment.getSubId(targetType, discussionId || targetId);
+		const sid = sidOverride || U.Comment.getSubId(targetType, discussionId || targetId);
 		const keys = U.Subscription.chatRelationKeys();
 
 		U.Subscription.subscribeIds({
@@ -421,72 +448,112 @@ const CommentSection = (props: I.CommentSectionProps) => {
 	}, [ discussionId ]);
 
 
-	const scrollToMessage = useCallback((msgId: string) => {
-		window.setTimeout(() => {
-			resize();
+	const requestReveal = useCallback((target: RevealTarget) => {
+		if (!target.messageId || target.rootId !== rootIdRef.current || target.spaceId !== S.Common.space || target.isPopup !== !!isPopup) {
+			return;
+		};
+		if (target.discussionId && discussionIdRef.current && target.discussionId !== discussionIdRef.current) {
+			return;
+		};
+		pendingRevealRef.current = target;
+		setPendingReveal(target);
+	}, [ isPopup ]);
 
-			const node = sectionRef.current;
-			if (!node) {
+	useEffect(() => {
+		if (messageId) {
+			requestReveal({ messageId, rootId, spaceId: S.Common.space, isPopup: !!isPopup });
+		};
+	}, [ messageId, rootId, isPopup, requestReveal ]);
+
+	useEffect(() => {
+		const eventName = `commentReveal.${rootId}`;
+		const onReveal = (event: Event) => {
+			const detail = (event as CustomEvent<Partial<RevealTarget>>).detail;
+			if (detail?.messageId && detail.discussionId && detail.spaceId && typeof detail.isPopup === 'boolean') {
+				requestReveal({ ...detail, rootId, messageId: detail.messageId, discussionId: detail.discussionId, spaceId: detail.spaceId, isPopup: detail.isPopup });
+			};
+		};
+		window.addEventListener(eventName, onReveal);
+		return () => window.removeEventListener(eventName, onReveal);
+	}, [ rootId, requestReveal ]);
+
+	// A reply cannot be laid out until its post and ancestors are loaded. Keep the reveal
+	// pending until the native store has placed the exact target in a thread and the section's
+	// own subscription has finished loading; route changes and same-object events use this path.
+	useEffect(() => {
+		const target = pendingReveal;
+		if (!target || !discussionId || loadedDiscussionId !== discussionId || !revealThreadRoot || target.rootId !== rootId || target.spaceId !== S.Common.space || target.isPopup !== !!isPopup || (target.discussionId && target.discussionId !== discussionId)) {
+			return;
+		};
+		const timer = window.setTimeout(() => {
+			if (!mounted.current || pendingRevealRef.current !== target || discussionIdRef.current !== discussionId || rootIdRef.current !== rootId || S.Common.space !== target.spaceId) {
 				return;
 			};
-
-			const el = U.Dom.select(`[data-message-id="${msgId}"]`, node);
+			resize();
+			const node = sectionRef.current;
+			const container = U.Dom.getScrollContainer(isPopup);
+			if (!node || !container) {
+				return;
+			};
+			const el = U.Dom.selectAll('.commentPost[data-message-id], .commentReply[data-message-id]', node).find(item => item.getAttribute('data-message-id') === target.messageId);
 			if (!el) {
 				return;
 			};
-
-			const container = U.Dom.getScrollContainer(isPopup);
-			if (!container) {
-				return;
-			};
-
 			const elRect = el.getBoundingClientRect();
 			const containerRect = container.getBoundingClientRect();
-			const scrollTop = container.scrollTop + (elRect.top - containerRect.top) - (containerRect.height / 3);
-
-			container.scrollTop = Math.max(0, scrollTop);
-
-			U.Dom.addClass(el as HTMLElement, 'isHighlighted');
-			window.setTimeout(() => U.Dom.removeClass(el as HTMLElement, 'isHighlighted'), HIGHLIGHT_DURATION);
+			container.scrollTop = Math.max(0, container.scrollTop + elRect.top - containerRect.top - containerRect.height / 3);
+			window.clearTimeout(highlightTimerRef.current);
+			if (highlightedElementRef.current) U.Dom.removeClass(highlightedElementRef.current, 'isHighlighted');
+			highlightedElementRef.current = el;
+			U.Dom.addClass(el, 'isHighlighted');
+			highlightTimerRef.current = window.setTimeout(() => {
+				U.Dom.removeClass(el, 'isHighlighted');
+				highlightedElementRef.current = null;
+			}, HIGHLIGHT_DURATION);
+			pendingRevealRef.current = null;
+			setPendingReveal(null);
 		}, 100);
-	}, [ isPopup, resize ]);
-
-	// Runs after the whole discussion is loaded, so the linked message is either in the store or
-	// not shown (a reply whose thread is gone)
-	const handleMessageId = useCallback((discId: string) => {
-		if (!messageId || messageIdHandled.current) {
-			return;
-		};
-
-		messageIdHandled.current = true;
-
-		if (S.Comment.getById(U.Comment.getSubId(targetType, discId), messageId)) {
-			scrollToMessage(messageId);
-		};
-	}, [ messageId, targetType, scrollToMessage ]);
+		return () => window.clearTimeout(timer);
+	}, [ pendingReveal, discussionId, loadedDiscussionId, revealThreadRoot, postCount, rootId, isPopup, resize ]);
 
 	// Loads the whole discussion: replies to replies are placed by following their parents, so a
 	// thread can only be laid out with every message at hand
 	const fetchAllMessages = useCallback((discId: string, sid: string, token: number, callBack?: () => void) => {
 		const PAGE_SIZE = 100;
 		const all: I.CommentMessage[] = [];
+		const spaceId = S.Common.space;
+		const isCurrent = () => mounted.current && rootIdRef.current === rootId && S.Common.space === spaceId && subscribedId.current === discId && loadTokenRef.current === token && (!discussionIdRef.current || discussionIdRef.current === discId);
 
 		// The store drops a load for a discussion closed or reopened meanwhile
 		const done = () => {
+			if (!isCurrent()) return;
 			loadDeps(all, () => {
+				if (!isCurrent()) return;
 				S.Comment.load(sid, all, token);
 				callBack?.();
-			});
+			}, sid);
 		};
 
-		const fetchPage = (afterOrderId: string) => {
-			C.ChatGetMessages(discId, '', afterOrderId, PAGE_SIZE, false, (message: any) => {
-				if (message.error.code) {
+		const fetchPage = (beforeOrderId: string) => {
+			if (!isCurrent()) return;
+			C.ChatGetMessages(discId, beforeOrderId, '', PAGE_SIZE, false, (message: any) => {
+				if (!isCurrent()) return;
+				if (!message || message.error?.code || !Array.isArray(message.messages)) {
 					done();
 					return;
 				};
 
-				const batch = message.messages || [];
+				const batch = message.messages;
+				if (!batch.length) {
+					done();
+					return;
+				};
+				const next = previousPageCursor(batch, beforeOrderId);
+				if (!next) {
+					// A malformed or repeated cursor must not spin on the same page.
+					done();
+					return;
+				};
 
 				for (const it of batch) {
 					all.push({
@@ -498,28 +565,32 @@ const CommentSection = (props: I.CommentSectionProps) => {
 					});
 				};
 
-				if (batch.length >= PAGE_SIZE) {
-					fetchPage(batch[batch.length - 1].orderId);
-				} else {
-					done();
-				};
+				fetchPage(next);
 			});
 		};
 
 		fetchPage('');
-	}, [ loadDeps ]);
+	}, [ loadDeps, rootId ]);
 
 	const subscribe = useCallback((id: string) => {
+		if (!mounted.current || rootIdRef.current !== rootId) return;
 		const sid = U.Comment.getSubId(targetType, id);
-
 		subscribedId.current = id;
+		isLoaded.current = false;
+		setLoadedDiscussionId('');
 
 		// Opened before subscribing, so the events that follow are kept while the pages load
 		const token = S.Comment.startLoad(sid);
+		loadTokenRef.current = token;
+		const spaceId = S.Common.space;
+		const isCurrent = () => mounted.current && rootIdRef.current === rootId && S.Common.space === spaceId && subscribedId.current === id && loadTokenRef.current === token && (!discussionIdRef.current || discussionIdRef.current === id);
 
 		C.ChatSubscribeLastMessages(id, POST_LIMIT, sid, (message: any) => {
-			if (message.error.code) {
+			if (!isCurrent()) return;
+			if (!message || message.error?.code) {
+				S.Comment.load(sid, [], token);
 				isLoaded.current = true;
+				setLoadedDiscussionId(id);
 				updateSocialVisibility();
 				return;
 			};
@@ -532,23 +603,26 @@ const CommentSection = (props: I.CommentSectionProps) => {
 			fetchAllMessages(id, sid, token, () => {
 				// Closed or switched to another discussion meanwhile. A section still subscribed
 				// finishes even when another section on the same object loaded it last.
-				if (subscribedId.current != id) {
+				if (!isCurrent()) {
 					return;
 				};
 
 				isLoaded.current = true;
+				setLoadedDiscussionId(id);
 				updateSocialVisibility();
-				handleMessageId(id);
-				raf(() => readVisibleMessagesRef.current());
+				raf(() => { if (isCurrent()) readVisibleMessagesRef.current(); });
 			});
 		});
-	}, [ targetType, fetchAllMessages, handleMessageId, updateSocialVisibility ]);
+	}, [ targetType, fetchAllMessages, updateSocialVisibility, rootId ]);
 
 	const unsubscribe = useCallback((id: string) => {
 		const sid = U.Comment.getSubId(targetType, id);
 
-		subscribedId.current = '';
-
+		if (subscribedId.current === id) {
+			subscribedId.current = '';
+			loadTokenRef.current = 0;
+			isLoaded.current = false;
+		};
 		C.ChatUnsubscribe(id, sid);
 		S.Comment.clear(sid);
 	}, [ targetType ]);

@@ -19,6 +19,12 @@ export const reachedEdge = (pageLength: number, limit: number): boolean => {
 	return pageLength < limit;
 };
 
+/** ChatGetMessages returns ascending order IDs even for a backward page. */
+export const previousPageCursor = (page: { orderId: string }[], before: string): string => {
+	const cursor = page[0]?.orderId;
+	return cursor && (!before || cursor < before) ? cursor : '';
+};
+
 /**
  * Whether scrolling down should fetch newer messages to refill an evicted tail.
  */

@@ -1227,7 +1227,7 @@ class Dispatcher {
 
 					let showNotification = false;
 
-					if (spaceview) {
+					if (spaceview && account?.id) {
 						const notificationMode = isDiscussion
 							? U.Object.getDiscussionNotificationMode(spaceview, discussionParentId)
 							: U.Object.getChatNotificationMode(spaceview, rootId);
@@ -1237,6 +1237,10 @@ class Dispatcher {
 						if (notificationMode == I.NotificationMode.Mentions) {
 							showNotification = S.Chat.isMention(message, U.Space.getParticipantId(spaceId, account.id));
 						};
+					};
+
+					if (!mapped.message.isDeleted) {
+						S.Discussions.capture(spaceId, rootId, message, discussionParentId);
 					};
 
 					mapped.subIds = S.Chat.checkVaultSubscriptionIds(mapped.subIds, spaceId, rootId);
@@ -1318,6 +1322,7 @@ class Dispatcher {
 				};
 
 				case 'ChatUpdate': {
+					S.Discussions.update(spaceId, rootId, mapped.message);
 					mapped.subIds = S.Chat.checkVaultSubscriptionIds(mapped.subIds, spaceId, rootId);
 
 					mapped.subIds.forEach(subId => {
@@ -1404,6 +1409,7 @@ class Dispatcher {
 				};
 
 				case 'ChatDelete': {
+					S.Discussions.remove(spaceId, rootId, mapped.id);
 					mapped.subIds = S.Chat.checkVaultSubscriptionIds(mapped.subIds, spaceId, rootId);
 					mapped.subIds.forEach(subId => {
 						if (subId.startsWith('comment-')) {

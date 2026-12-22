@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { evictedCount, reachedEdge, shouldRefetchForward, shouldSuppressLiveAdd, liveAddIndex, mergeWindowSnapshot } from './chatWindow';
+import { evictedCount, reachedEdge, previousPageCursor, shouldRefetchForward, shouldSuppressLiveAdd, liveAddIndex, mergeWindowSnapshot } from './chatWindow';
 
 const msg = (id: string, orderId: string, flags: any = {}) => ({
 	id,
@@ -22,6 +22,31 @@ describe('chatWindow', () => {
 		expect(reachedEdge(49, 50)).toBe(true);
 		expect(reachedEdge(50, 50)).toBe(false);
 		expect(reachedEdge(0, 50)).toBe(true);
+	});
+
+	it('walks an ascending newest-first RPC through every older exclusive page', () => {
+		const history = Array.from({ length: 205 }, (_, i) => ({ orderId: String(i).padStart(3, '0') }));
+		const bounds: string[] = [];
+		const fetched: { orderId: string }[] = [];
+		let before = '';
+		for (;;) {
+			bounds.push(before);
+			const page = history.filter(message => !before || message.orderId < before).slice(-100);
+			fetched.push(...page);
+			const cursor = previousPageCursor(page, before);
+			if (!cursor) break;
+			before = cursor;
+		};
+		expect(bounds).toEqual([ '', '105', '005', '000' ]);
+		expect(fetched.map(message => message.orderId).sort()).toEqual(history.map(message => message.orderId));
+	});
+
+	it('rejects empty, missing, repeated and nonadvancing backward cursors', () => {
+		expect(previousPageCursor([], '010')).toBe('');
+		expect(previousPageCursor([{ orderId: '' }], '010')).toBe('');
+		expect(previousPageCursor([{ orderId: '010' }], '010')).toBe('');
+		expect(previousPageCursor([{ orderId: '011' }], '010')).toBe('');
+		expect(previousPageCursor([{ orderId: '009' }], '010')).toBe('009');
 	});
 
 	it('shouldRefetchForward only when not at end, at window bottom, and not already loading', () => {

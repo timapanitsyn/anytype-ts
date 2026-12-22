@@ -1,7 +1,10 @@
 import defaultData from 'json/text.json';
+import discussionsRu from 'json/discussions.ru-RU.json';
+import calendarWeekRu from 'json/calendarWeek.ru-RU.json';
 
 type TranslationData = Record<string, string>;
 
+const localRu: TranslationData = { ...discussionsRu, ...calendarWeekRu };
 const langModules = import.meta.glob('../../../dist/lib/json/lang/*.json', { eager: true }) as Record<string, { default: TranslationData }>;
 
 /**
@@ -14,14 +17,17 @@ const langModules = import.meta.glob('../../../dist/lib/json/lang/*.json', { eag
 export const translate = (key: string, force?: string): string => {
 	const lang = force || S.Common.interfaceLang;
 
-	let data: TranslationData = defaultData as TranslationData;
+	let data: TranslationData | undefined;
 	if (lang != J.Constant.default.interfaceLang) {
 		const langPath = `../../../dist/lib/json/lang/${lang}.json`;
 		const mod = langModules[langPath];
 		if (mod) {
 			data = (mod.default || mod) as TranslationData;
 		};
+	} else {
+		data = defaultData as TranslationData;
 	};
 
-	return data[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
+	const localData = lang == 'ru-RU' ? localRu : undefined;
+	return localData?.[key] || data?.[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
 };

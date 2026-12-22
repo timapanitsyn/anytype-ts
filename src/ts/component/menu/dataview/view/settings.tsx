@@ -121,6 +121,11 @@ const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		if (isReadonly || !block || !view) {
 			return;
 		};
+		// Navigating into Calendar Layout can change purely local preferences.
+		// Preserve normal name saves, including edits to or from an empty name.
+		if (view.type == I.ViewType.Calendar && nameValue.current === view.name) {
+			return;
+		};
 
 		Dataview.viewUpdate(rootId, blockId, view.id, { ...view, name: nameValue.current }, onSave);
 	};

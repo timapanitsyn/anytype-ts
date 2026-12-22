@@ -95,6 +95,20 @@ const Header = forwardRef<{}, Props>((props, ref) => {
 		analytics.event('ClickRecentlyOpen');
 	};
 
+	const onDiscussions = () => {
+		if (S.Menu.isOpen('discussions')) {
+			S.Menu.close('discussions');
+			return;
+		};
+		menuOpen('discussions', '#button-discussions', {
+			noFlipX: true,
+			noFlipY: true,
+			noAutoHover: true,
+			subIds: [ 'discussionsInboxFilter' ],
+			data: { isPopup },
+		});
+	};
+
 	const renderLeftIcons = (withNavigation?: boolean, withGraph?: boolean, onOpen?: () => void) => {
 		const { status } = S.Auth.getSyncStatus(S.Common.space);
 		const { isClosed } = sidebar.getData(I.SidebarPanel.SubLeft);
@@ -165,6 +179,17 @@ const Header = forwardRef<{}, Props>((props, ref) => {
 						typeY: I.MenuDirection.Bottom,
 					}}
 				/>
+
+				{S.Common.space && S.Auth.account?.id ? (
+					<Icon
+						id="button-discussions"
+						name="comment/discussion" size={18} withBackground={true}
+						className={S.Menu.isOpen('discussions') ? 'active' : ''}
+						inner={S.Discussions.hasUnread(S.Common.space) ? <span className="discussionUnread" /> : null}
+						onClick={onDiscussions}
+						tooltipParam={{ text: translate('discussionsTitle'), typeY: I.MenuDirection.Bottom }}
+					/>
+				) : null}
 
 				{withGraph ? (
 					<Icon

@@ -1,6 +1,7 @@
 import React, { forwardRef, useRef, useEffect, useImperativeHandle, useState } from 'react';
 import { Label, Icon, MenuItemVertical } from 'Component';
 import * as I from 'Interface';
+import { getCalendarPreferenceKey, useCalendarPreferences, readCalendarPreferences, writeCalendarPreferences, getCalendarWeekRelationOptions } from 'Lib/calendarWeek';
 
 const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
@@ -8,6 +9,8 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const { data, className, classNameWrap } = param;
 	const { rootId, blockId, readonly, onSave, onSelect, isInline, getTarget } = data;
 	const view = data.view.get();
+	const calendarPreferenceKey = getCalendarPreferenceKey(rootId, blockId, view.id);
+	useCalendarPreferences(calendarPreferenceKey);
 	const n = useRef(-1);
 	const menuContext = useRef(null);
 	const isReadonly = readonly || !S.Block.checkFlags(rootId, blockId, [ I.RestrictionDataview.View ]);
@@ -16,6 +19,8 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const { type } = saveParam.current;
 	const [ dummy, setDummy ] = useState(0);
 	const isUnmountedRef = useRef(false);
+	const hasLocalChanges = useRef(false);
+	const hasNativeChanges = useRef(false);
 
 	useEffect(() => {
 		saveParam.current = U.Common.objectCopy(data.view.get());
@@ -27,7 +32,9 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			isUnmountedRef.current = true;
 
 			unbind();
-			save();
+			if (!hasLocalChanges.current || hasNativeChanges.current) {
+				save();
+			};
 			menuClose();
 		};
 	}, []);
@@ -82,7 +89,8 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			return;
 		};
 	
-				const isBoard = saveParam.current.type == I.ViewType.Board;
+		hasNativeChanges.current = true;
+		const isBoard = saveParam.current.type == I.ViewType.Board;
 		const isCalendar = saveParam.current.type == I.ViewType.Calendar;
 		const clearGroups = isBoard && saveParam.current.groupRelationKey && (view.groupRelationKey != saveParam.current.groupRelationKey);
 
@@ -112,6 +120,34 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		});
 
 		setDummy(dummy + 1);
+	};
+
+	const getCalendarOptions = (id: string) => {
+		if (id == 'calendarPeriod') {
+			return [
+				{ id: 'month', name: translate('menuDataviewViewEditCalendarMonth') },
+				{ id: 'week', name: translate('menuDataviewViewEditCalendarWeek') },
+			];
+		};
+		return [ { id: 'none', name: translate('menuDataviewViewEditCalendarNone') }, ...getCalendarWeekRelationOptions(rootId, blockId, id == 'calendarColorRelationKey') ];
+	};
+
+	const getCalendarOptionValue = (id: string): string => {
+		const preferences = readCalendarPreferences(calendarPreferenceKey);
+		if (id == 'calendarPeriod') return preferences.period;
+		if (id == 'calendarGroupRelationKey') return preferences.groupRelationKey || 'none';
+		return preferences.colorRelationKey || 'none';
+	};
+
+	const setCalendarOption = (id: string, value: string) => {
+		hasLocalChanges.current = true;
+		if (id == 'calendarPeriod') {
+			writeCalendarPreferences(calendarPreferenceKey, { period: value == 'week' ? 'week' : 'month' });
+		} else if (id == 'calendarGroupRelationKey') {
+			writeCalendarPreferences(calendarPreferenceKey, { groupRelationKey: value == 'none' ? '' : value });
+		} else {
+			writeCalendarPreferences(calendarPreferenceKey, { colorRelationKey: value == 'none' ? '' : value });
+		};
 	};
 
 	const getSections = () => {
@@ -174,6 +210,21 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 				caption: (groupOption ? groupOption.name : translate('commonSelect')), 
 				arrow: true,
 			});
+		};
+
+		if (isCalendar) {
+			const getSetting = (id: string, name: string) => {
+				const value = getCalendarOptionValue(id);
+				return {
+					id, name, arrow: true,
+					caption: (value == 'none' ? '' : getCalendarOptions(id).find(it => it.id == value)?.name) || translate('menuDataviewViewEditCalendarNone'),
+				};
+			};
+			settings.push(getSetting('calendarPeriod', translate('menuDataviewViewEditCalendarDisplay')));
+			if (getCalendarOptionValue('calendarPeriod') == 'week') {
+				settings.push(getSetting('calendarGroupRelationKey', translate('menuDataviewViewEditCalendarGroup')));
+				settings.push(getSetting('calendarColorRelationKey', translate('menuDataviewViewEditCalendarColor')));
+			};
 		};
 
 		if (isTimeline) {
@@ -302,6 +353,22 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		let menuId = '';
 
 		switch (item.id) {
+			case 'calendarPeriod':
+			case 'calendarGroupRelationKey':
+			case 'calendarColorRelationKey': {
+				menuId = 'select';
+				const options = getCalendarOptions(item.id);
+				const value = getCalendarOptionValue(item.id);
+				menuParam.data = Object.assign(menuParam.data, {
+					value: options.some(it => it.id == value) ? value : 'none',
+					options,
+					onSelect: (e: any, el: any) => {
+						setCalendarOption(item.id, el.id);
+						menuContext.current?.close();
+					},
+				});
+				break;
+			};
 			case 'coverRelationKey': {
 				menuId = 'select';
 				menuParam.data = Object.assign(menuParam.data, {

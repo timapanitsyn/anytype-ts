@@ -190,6 +190,7 @@ export default {
 		'name',
 		'spaceId',
 		'isArchived',
+		'isDeleted',
 		'layout',
 		'resolvedLayout',
 		'iconEmoji',
