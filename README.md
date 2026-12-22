@@ -2,7 +2,9 @@
 
 This is an unofficial personal fork of [Anytype Desktop](https://github.com/anyproto/anytype-ts) for developing improvements to the desktop client. The current release focuses on **Discussions for Windows**, based on upstream [Anytype Desktop v0.58.0](https://github.com/anyproto/anytype-ts/releases/tag/v0.58.0).
 
-[Download Discussions v2.1 for Windows (x64)](https://github.com/timapanitsyn/anytype-ts/releases/tag/discussions-v2.1)
+[Download Discussions 2.1.0 for Windows (x64)](https://github.com/timapanitsyn/anytype-ts/releases/latest)
+
+Release version `v0.58.0+timapanitsyn.discussions.2.1.0` combines the upstream Anytype version, the fork owner, and the Discussions revision.
 
 ## Discussions
 
