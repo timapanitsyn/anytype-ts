@@ -98,12 +98,82 @@
 		.dateSelect.calendarWeekDateSelect .side.left { flex-wrap: wrap; min-width: 0px; }
 		.dateSelect .weekRange, .dateSelect .readOnlyDate { @include text-small; color: var(--color-text-secondary); margin-left: 8px; }
 
+		.calendarWeekScroll { overflow-x: auto; min-width: 0px; }
+		.calendarWeekScroll::-webkit-scrollbar { height: 10px; }
+		.calendarWeekScroll::-webkit-scrollbar-track { background: var(--color-shape-secondary); border-radius: 5px; }
+		.calendarWeekScroll::-webkit-scrollbar-thumb { background: var(--color-control-active); border-radius: 5px; }
+		&.isInline .calendarWeekScroll { max-width: 100%; }
 		.viewContent.viewCalendar.calendarWeek {
+			min-width: calc(var(--calendar-week-columns, 7) * 180px + var(--calendar-week-nodate-width, 0px) + var(--calendar-week-weekend-rail-width, 0px));
+			.table > .head, .table > .body, .weekDateHead, .laneDays {
+				grid-template-columns: repeat(var(--calendar-week-columns, 7), minmax(0, 1fr));
+			}
+			&.calendarWeekHasNoDate {
+				.table > .head, .table > .body, .weekDateHead, .laneDays {
+					grid-template-columns: var(--calendar-week-nodate-width) repeat(var(--calendar-week-columns, 7), minmax(0, 1fr));
+				}
+				.table > .head > .noDate, .day.noDate {
+					position: sticky; left: 0px; background: var(--color-bg-primary); z-index: 4;
+					border-right: 1px solid var(--color-shape-secondary);
+				}
+				.table > .head > .noDate {
+					display: flex; align-items: center; gap: 4px; z-index: 6;
+					padding: 2px 6px; justify-content: flex-start;
+				}
+				.noDateToggle {
+					display: flex; align-items: center; justify-content: center;
+					border: 0px; padding: 0px; background: none; color: var(--color-control-active); cursor: pointer;
+					flex-shrink: 0;
+				}
+				.noDateToggle:hover { background-color: var(--color-shape-highlight-medium); border-radius: 4px; }
+				.noDateToggle:focus-visible { outline: 1px solid var(--color-control-accent); border-radius: 4px; }
+				.noDateToggle .icon { transform: rotate(180deg); }
+			}
+			&.calendarWeekNoDateCollapsed {
+				.table > .head > .noDate {
+					flex-direction: column; justify-content: flex-start; gap: 0px; padding: 2px 0px;
+					min-height: 26px;
+				}
+				.noDateToggle .icon { transform: none; }
+				.noDateLabel {
+					position: absolute; top: 26px; left: 7px; writing-mode: vertical-rl;
+					transform: rotate(180deg); white-space: nowrap; pointer-events: none;
+					background: var(--color-bg-primary); padding: 2px;
+				}
+				.day.noDate > .items, .day.noDate > .head, .day.noDate > .laneAdd { display: none; }
+			}
+
+			.weekendToggle {
+				display: flex; align-items: center; justify-content: center;
+				border: 0px; padding: 0px; background: none; color: var(--color-control-active); cursor: pointer;
+				flex-shrink: 0;
+			}
+			.weekendToggle:hover { background-color: var(--color-shape-highlight-medium); border-radius: 4px; }
+			.weekendToggle:focus-visible { outline: 1px solid var(--color-control-accent); border-radius: 4px; }
+			.table > .head > .weekendHeading {
+				display: flex; align-items: center; justify-content: space-between; padding-left: 4px;
+			}
+			&.calendarWeekWeekendsCollapsed {
+				.table > .head, .table > .body, .weekDateHead, .laneDays {
+					grid-template-columns: repeat(var(--calendar-week-columns, 5), minmax(0, 1fr)) var(--calendar-week-weekend-rail-width);
+				}
+				&.calendarWeekHasNoDate {
+					.table > .head, .table > .body, .weekDateHead, .laneDays {
+						grid-template-columns: var(--calendar-week-nodate-width) repeat(var(--calendar-week-columns, 5), minmax(0, 1fr)) var(--calendar-week-weekend-rail-width);
+					}
+				}
+				.table > .head > .weekendRail { display: flex; align-items: center; justify-content: center; padding: 0px; }
+				.weekendRail .weekendToggle .icon { transform: rotate(180deg); }
+				.table > .body::after, .weekDateHead::after, .laneDays::after {
+					content: ""; background: var(--color-shape-highlight-light);
+				}
+			}
+
 			.table { border: 0px; }
 			.table > .head .item { border-top: 0px; border-left: 0px; }
 			.table > .head .item:last-child { border-right: 0px; }
 			.table > .body { border: 0px; flex-grow: 1; }
-			.weekDateHead, .laneDays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+			.weekDateHead, .laneDays { display: grid; }
 			.weekDateHead { flex-shrink: 0; }
 			.weekDateHead .day { min-height: 0px; padding: 4px; }
 			.weekDateHead .day .number { cursor: pointer; }

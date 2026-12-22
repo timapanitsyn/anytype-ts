@@ -69,7 +69,11 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
 		if (item) {
 			keyboard.shortcut('space', e, () => {
-				if ([ 'hideIcon', 'coverFit', 'wrapContent' ].includes(item.id)) {
+				if (item.id == 'calendarShowNoDate') {
+					e.preventDefault();
+					onSwitch(e, item.id, !item.switchValue);
+					ret = true;
+				} else if ([ 'hideIcon', 'coverFit', 'wrapContent' ].includes(item.id)) {
 					e.preventDefault();
 
 					onSwitch(e, item.id, !view[item.id]);
@@ -229,6 +233,15 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			if (getCalendarOptionValue('calendarPeriod') == 'week') {
 				settings.push(getSetting('calendarGroupRelationKey', translate('menuDataviewViewEditCalendarGroup')));
 				settings.push(getSetting('calendarColorRelationKey', translate('menuDataviewViewEditCalendarColor')));
+				const preferences = readCalendarPreferences(calendarPreferenceKey);
+				const dateRelation = S.Record.getRelationByKey(groupRelationKey);
+				if (dateRelation && !dateRelation.isReadonlyValue) {
+					settings.push({
+						id: 'calendarShowNoDate', name: translate('menuDataviewViewEditCalendarShowNoDate'),
+						withSwitch: true, switchValue: preferences.showNoDate,
+						onSwitch: (e: any, v: boolean) => onSwitch(e, 'calendarShowNoDate', v),
+					});
+				};
 			};
 		};
 
@@ -516,6 +529,14 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	};
 
 	const onSwitch = (e: any, key: string, v: boolean) => {
+		if (key == 'calendarShowNoDate') {
+			if (isReadonly) return;
+			const relation = S.Record.getRelationByKey(saveParam.current.groupRelationKey);
+			if (!relation || relation.isReadonlyValue) return;
+			hasLocalChanges.current = true;
+			writeCalendarPreferences(calendarPreferenceKey, { showNoDate: v });
+			return;
+		};
 		saveParam.current[key] = v;
 		save();
 	};

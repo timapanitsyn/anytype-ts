@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Storage from 'Lib/storage';
 import UtilDate from './util/date';
 import * as I from 'Interface';
-import { calendarPreferenceKey, formatCalendarWeekRange, getCalendarWeek, getCalendarWeekRelationTypes, readCalendarPreferences, selectCalendarMonth, shiftCalendarWeek, subscribeCalendarPreferences, writeCalendarPreferences } from './calendarWeek';
+import { calendarPreferenceKey, formatCalendarWeekRange, getCalendarWeek, getVisibleCalendarWeek, getCalendarWeekRelationTypes, readCalendarPreferences, selectCalendarMonth, shiftCalendarWeek, subscribeCalendarPreferences, writeCalendarPreferences } from './calendarWeek';
 
 vi.mock('Lib/storage', () => ({ default: { get: vi.fn(), set: vi.fn() } }));
 
@@ -19,12 +19,12 @@ describe('calendar preferences', () => {
 		const otherListener = vi.fn();
 		const unsubscribe = subscribeCalendarPreferences(key, listener);
 		const unsubscribeOther = subscribeCalendarPreferences(related[0], otherListener);
-		const defaults = { period: 'month', groupRelationKey: '', colorRelationKey: '' };
+		const defaults = { period: 'month', groupRelationKey: '', colorRelationKey: '', showWeekends: true, showNoDate: false, noDateCollapsed: false };
 
 		expect(readCalendarPreferences(key)).toEqual(defaults);
 		writeCalendarPreferences(key, { period: 'week', groupRelationKey: 'assignee' });
-		writeCalendarPreferences(key, { colorRelationKey: 'status' });
-		expect(readCalendarPreferences(key)).toEqual({ period: 'week', groupRelationKey: 'assignee', colorRelationKey: 'status' });
+		writeCalendarPreferences(key, { colorRelationKey: 'status', showWeekends: false, showNoDate: true, noDateCollapsed: true });
+		expect(readCalendarPreferences(key)).toEqual({ period: 'week', groupRelationKey: 'assignee', colorRelationKey: 'status', showWeekends: false, showNoDate: true, noDateCollapsed: true });
 		expect(Storage.set).toHaveBeenLastCalledWith(key, readCalendarPreferences(key), true);
 		expect(listener).toHaveBeenCalledTimes(2);
 		expect(otherListener).not.toHaveBeenCalled();
@@ -33,7 +33,7 @@ describe('calendar preferences', () => {
 		};
 
 		writeCalendarPreferences(key, { period: 'month' });
-		expect(readCalendarPreferences(key)).toEqual({ period: 'month', groupRelationKey: 'assignee', colorRelationKey: 'status' });
+		expect(readCalendarPreferences(key)).toEqual({ period: 'month', groupRelationKey: 'assignee', colorRelationKey: 'status', showWeekends: false, showNoDate: true, noDateCollapsed: true });
 		unsubscribe();
 		unsubscribeOther();
 		writeCalendarPreferences(key, { period: 'week' });
@@ -41,9 +41,18 @@ describe('calendar preferences', () => {
 	});
 
 	it('reads persisted preferences and normalizes malformed fields', () => {
-		vi.mocked(Storage.get).mockReturnValueOnce({ period: 'week', groupRelationKey: 123, colorRelationKey: 'priority' });
-		expect(readCalendarPreferences('calendarWeek:persisted')).toEqual({ period: 'week', groupRelationKey: '', colorRelationKey: 'priority' });
+		vi.mocked(Storage.get).mockReturnValueOnce({ period: 'week', groupRelationKey: 123, colorRelationKey: 'priority', showWeekends: 'invalid' });
+		expect(readCalendarPreferences('calendarWeek:persisted')).toEqual({ period: 'week', groupRelationKey: '', colorRelationKey: 'priority', showWeekends: true, showNoDate: false, noDateCollapsed: false });
 		expect(Storage.get).toHaveBeenLastCalledWith('calendarWeek:persisted', true);
+	});
+
+	it('keeps the collapsed preference independently of No date visibility', () => {
+		const key = 'calendarWeek:collapse';
+		writeCalendarPreferences(key, { showNoDate: true, noDateCollapsed: true });
+		writeCalendarPreferences(key, { showNoDate: false });
+		expect(readCalendarPreferences(key)).toMatchObject({ showNoDate: false, noDateCollapsed: true });
+		writeCalendarPreferences(key, { showNoDate: true });
+		expect(readCalendarPreferences(key)).toMatchObject({ showNoDate: true, noDateCollapsed: true });
 	});
 
 	it('keeps preferences reactive for this session when local storage is unavailable', () => {
@@ -90,6 +99,20 @@ describe('calendar week dates', () => {
 		const sundayStart = getCalendarWeek(anchor);
 		expect(sundayStart.map(it => it.wd)).toEqual([ 7, 1, 2, 3, 4, 5, 6 ]);
 		expect(sundayStart.map(it => it.d)).toEqual([ 29, 30, 31, 1, 2, 3, 4 ]);
+	});
+
+	it('retains the correct Monday through Friday dates regardless of first-day preference', () => {
+		const anchor = UtilDate.timestamp(2025, 1, 1, 12);
+		const expected = [ [ 2024, 12, 30 ], [ 2024, 12, 31 ], [ 2025, 1, 1 ], [ 2025, 1, 2 ], [ 2025, 1, 3 ] ];
+		for (const firstDay of [ 1, 7 ]) {
+			common.firstDay = firstDay;
+			const fullWeek = getCalendarWeek(anchor);
+			const weekdays = getVisibleCalendarWeek(fullWeek, false);
+			expect(weekdays.map(it => it.wd)).toEqual([ 1, 2, 3, 4, 5 ]);
+			expect(weekdays.map(it => [ it.y, it.m, it.d ])).toEqual(expected);
+			expect(getVisibleCalendarWeek(fullWeek, true)).toEqual(fullWeek);
+			expect(fullWeek).toHaveLength(7);
+		};
 	});
 
 	it('advances by civil days through spring and autumn transitions and clamps to leap day', () => {

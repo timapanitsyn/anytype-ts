@@ -6,9 +6,12 @@ export interface CalendarPreferences {
 	period: 'month' | 'week';
 	groupRelationKey: string;
 	colorRelationKey: string;
+	showWeekends: boolean;
+	showNoDate: boolean;
+	noDateCollapsed: boolean;
 };
 
-const DEFAULT: CalendarPreferences = { period: 'month', groupRelationKey: '', colorRelationKey: '' };
+const DEFAULT: CalendarPreferences = { period: 'month', groupRelationKey: '', colorRelationKey: '', showWeekends: true, showNoDate: false, noDateCollapsed: false };
 const snapshots = new Map<string, CalendarPreferences>();
 const listeners = new Map<string, Set<() => void>>();
 const MAX_SNAPSHOTS = 256;
@@ -47,6 +50,9 @@ export const readCalendarPreferences = (key: string): CalendarPreferences => {
 			period: stored?.period == 'week' ? 'week' : DEFAULT.period,
 			groupRelationKey: typeof stored?.groupRelationKey == 'string' ? stored.groupRelationKey : DEFAULT.groupRelationKey,
 			colorRelationKey: typeof stored?.colorRelationKey == 'string' ? stored.colorRelationKey : DEFAULT.colorRelationKey,
+			showWeekends: typeof stored?.showWeekends == 'boolean' ? stored.showWeekends : DEFAULT.showWeekends,
+			showNoDate: typeof stored?.showNoDate == 'boolean' ? stored.showNoDate : DEFAULT.showNoDate,
+			noDateCollapsed: typeof stored?.noDateCollapsed == 'boolean' ? stored.noDateCollapsed : DEFAULT.noDateCollapsed,
 		});
 	};
 	return snapshots.get(key);
@@ -70,7 +76,7 @@ export const subscribeCalendarPreferences = (key: string, listener: () => void):
 export const writeCalendarPreferences = (key: string, patch: Partial<CalendarPreferences>) => {
 	const prev = readCalendarPreferences(key);
 	const next = { ...prev, ...patch };
-	if (prev.period == next.period && prev.groupRelationKey == next.groupRelationKey && prev.colorRelationKey == next.colorRelationKey) {
+	if (prev.period == next.period && prev.groupRelationKey == next.groupRelationKey && prev.colorRelationKey == next.colorRelationKey && prev.showWeekends == next.showWeekends && prev.showNoDate == next.showNoDate && prev.noDateCollapsed == next.noDateCollapsed) {
 		return;
 	};
 	try {
@@ -112,6 +118,9 @@ export const getCalendarWeek = (anchor: number) => {
 	const start = Math.floor(index / 7) * 7;
 	return month.slice(start, start + 7);
 };
+
+export const getVisibleCalendarWeek = (dates: ReturnType<typeof getCalendarWeek>, showWeekends: boolean): ReturnType<typeof getCalendarWeek> =>
+	showWeekends ? dates : dates.filter(day => !day.isWeekend);
 
 export const shiftCalendarWeek = (anchor: number, direction: number): number => {
 	const { y, m, d } = U.Date.getCalendarDateParam(anchor);

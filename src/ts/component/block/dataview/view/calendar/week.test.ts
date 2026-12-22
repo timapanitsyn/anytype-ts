@@ -4,7 +4,10 @@ import * as I from 'Interface';
 import Filter from 'Model/filter';
 import Sort from 'Model/sort';
 import Dataview from 'Lib/dataview';
-import { calendarQueryOptions, moveGroupValues, dayKey, parseWeekTarget, weekTarget, monthTarget, parseMonthTarget } from './week';
+import UtilDate from 'Lib/util/date';
+import NativeRelation from 'Lib/relation';
+import { Encode } from 'Lib/api/struct';
+import { calendarDayFilters, calendarQueryOptions, moveGroupValues, dayKey, parseWeekTarget, weekTarget, monthTarget, parseMonthTarget, NO_DATE_DAY, isNoDateDay, dropTimestamp, registerWeekDay, isActiveWeekDay, canWrite } from './week';
 
 describe('calendar query preparation', () => {
 	it('maps status, assignee, nested filters and sort without changing the observable view settings', () => {
@@ -61,6 +64,79 @@ describe('weekly calendar drag targets', () => {
 		expect(parseWeekTarget('other', weekTarget(scope, day))).toBeNull();
 		expect(parseWeekTarget(scope, 'empty-2026-12-31')).toBeNull();
 		expect(parseWeekTarget(scope, '%ZZ')).toBeNull();
+	});
+});
+
+describe('week without a date', () => {
+	const scope = 'root:block:view:date::week';
+	const date = { y: 2026, m: 12, d: 31 };
+
+	it('uses a distinct sentinel and preserves scope in the drag target', () => {
+		const target = weekTarget(scope, NO_DATE_DAY, '', 'record', 'undated-sub');
+		expect(isNoDateDay(NO_DATE_DAY)).toBe(true);
+		expect(isNoDateDay(date)).toBe(false);
+		expect(parseWeekTarget(scope, target)).toEqual({ day: NO_DATE_DAY, lane: '', record: 'record', subscriptionId: 'undated-sub' });
+		expect(parseWeekTarget('different-week', target)).toBeNull();
+		expect(parseWeekTarget(scope, weekTarget(scope, { y: 2026, m: 0, d: 0 }))).toBeNull();
+	});
+
+	it('registers only active destination subscriptions for the current scoped day', () => {
+		const unregisterDated = registerWeekDay(scope, date, 'dated-sub');
+		const unregisterUndated = registerWeekDay(scope, NO_DATE_DAY, 'undated-sub');
+		try {
+			expect(isActiveWeekDay(scope, date, 'dated-sub')).toBe(true);
+			expect(isActiveWeekDay(scope, NO_DATE_DAY, 'undated-sub')).toBe(true);
+			expect(isActiveWeekDay(scope, NO_DATE_DAY, 'dated-sub')).toBe(false);
+			expect(isActiveWeekDay('different-week', NO_DATE_DAY, 'undated-sub')).toBe(false);
+			unregisterUndated();
+			expect(isActiveWeekDay(scope, NO_DATE_DAY, 'undated-sub')).toBe(false);
+		} finally {
+			unregisterDated();
+			unregisterUndated();
+		};
+	});
+
+	it('requests empty dates with an explicit native null alongside existing filters and search results', () => {
+		vi.stubGlobal('U', { Date: UtilDate });
+		vi.stubGlobal('Dataview', Dataview);
+		vi.stubGlobal('Relation', NativeRelation);
+		vi.stubGlobal('S', { Record: { getRelationByKey: (key: string) => key == 'date' ? { relationKey: key, format: I.RelationType.Date } : null } });
+		try {
+			const search = { relationKey: 'id', condition: I.FilterCondition.In, value: [ 'record' ] };
+			const active = { relationKey: 'status', condition: I.FilterCondition.In, value: [ 'todo' ] };
+			const filters = calendarQueryOptions('root', [ active, search, ...calendarDayFilters('date', I.RelationType.Date, NO_DATE_DAY) ], []).filters;
+			expect(filters).toEqual([ active, search, expect.objectContaining({ relationKey: 'date', condition: I.FilterCondition.Empty, value: null, format: I.RelationType.Date }) ]);
+			expect(calendarDayFilters('date', I.RelationType.Date, date)).toEqual([
+				expect.objectContaining({ condition: I.FilterCondition.GreaterOrEqual, value: UtilDate.timestamp(date.y, date.m, date.d, 0, 0, 0) }),
+				expect.objectContaining({ condition: I.FilterCondition.LessOrEqual, value: UtilDate.timestamp(date.y, date.m, date.d, 23, 59, 59) }),
+			]);
+		} finally {
+			vi.unstubAllGlobals();
+		};
+	});
+
+	it('clears only with native null and assigns normal dates at the existing insertion time', () => {
+		vi.stubGlobal('U', { Date: UtilDate });
+		try {
+			const timestamp = UtilDate.timestamp(date.y, date.m, date.d, 12, 0, 0);
+			expect(Encode.value(dropTimestamp(NO_DATE_DAY, timestamp, I.BlockPosition.Bottom))).toBeNull();
+			expect(dropTimestamp(date, null, I.BlockPosition.Bottom)).toBe(UtilDate.timestamp(date.y, date.m, date.d, 0, 0, 0));
+			expect(dropTimestamp(date, timestamp, I.BlockPosition.Bottom)).toBe(timestamp + 1);
+		} finally {
+			vi.unstubAllGlobals();
+		};
+	});
+
+	it('requires writable view, writable relation, and writable record for either operation', () => {
+		vi.stubGlobal('S', { Block: { isAllowed: (restrictions: any[]) => !restrictions?.length } });
+		try {
+			expect(canWrite(false, { isReadonlyValue: false }, { id: 'record' })).toBe(true);
+			expect(canWrite(true, { isReadonlyValue: false }, { id: 'record' })).toBe(false);
+			expect(canWrite(false, { isReadonlyValue: true }, { id: 'record' })).toBe(false);
+			expect(canWrite(false, { isReadonlyValue: false }, { id: 'record', restrictions: [ I.RestrictionObject.Details ] })).toBe(false);
+		} finally {
+			vi.unstubAllGlobals();
+		};
 	});
 });
 

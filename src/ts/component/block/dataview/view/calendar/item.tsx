@@ -1,8 +1,8 @@
-import React, { forwardRef, useRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import React, { forwardRef, useRef, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { IconObject, ObjectName, Icon, DropTarget, LoadMore } from 'Component';
 import * as I from 'Interface';
 import WeekCard from './weekCard';
-import { calendarQueryOptions, canWrite, dayKey, dropTimestamp, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget, monthTarget, parseMonthTarget } from './week';
+import { calendarDayFilters, calendarQueryOptions, canWrite, dayKey, dropTimestamp, isActiveWeekDay, isNoDateDay, parseWeekTarget, previewLimit, registerWeekDay, weekKeys, weekScope, weekTarget, monthTarget, parseMonthTarget } from './week';
 
 interface Props extends I.ViewComponent {
 	d: number;
@@ -12,6 +12,8 @@ interface Props extends I.ViewComponent {
 	week: boolean;
 	weekInstanceId?: string;
 	colorRelationKey: string;
+	noDateCollapsed?: boolean;
+	onNoDateCount?: (count: number) => void;
 	onCreate: (details: any) => void;
 };
 
@@ -34,6 +36,7 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 	const preview = week ? previewLimit(props) : LIMIT;
 	const scope = weekScope(props, '', props.weekInstanceId);
 	const day = { y, m, d };
+	const noDate = week && isNoDateDay(day);
 	const [, forceUpdate] = useState(0);
 	const baseQuery = week ? getQuery(preview) : null;
 	const expansionKey = JSON.stringify([ scope, baseQuery ]);
@@ -49,10 +52,22 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 	const relation = S.Record.getRelationByKey(view.groupRelationKey);
 	const canDrag = relation && !relation.isReadonlyValue && !readonly;
 	const nodeRef = useRef(null);
+	const weekState = useRef({ subId, readonly, noDateCollapsed: props.noDateCollapsed });
+	weekState.current = { subId, readonly, noDateCollapsed: props.noDateCollapsed };
+	const pendingWeekRecords = useRef(new Set<string>());
 
 	if (className) {
 		cn.push(className);
 	};
+	if (noDate && !cn.includes('noDate')) cn.push('noDate');
+
+	useEffect(() => {
+		if (noDate) props.onNoDateCount?.(total);
+	}, [ noDate, total, props.onNoDateCount ]);
+	useLayoutEffect(() => {
+		if (!week || !weekQuery || (noDate && props.noDateCollapsed)) return;
+		return registerWeekDay(scope, day, subId);
+	}, [ subId, noDate && props.noDateCollapsed ]);
 
 	const load = () => {
 		if (week) forceUpdate(v => v + 1);
@@ -72,29 +87,13 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		};
 	
 		const object = getTarget();
-		const start = U.Date.timestamp(y, m, d, 0, 0, 0);
-		const end = U.Date.timestamp(y, m, d, 23, 59, 59);
 		const filters: I.Filter[] = [
 			{ relationKey: 'resolvedLayout', condition: I.FilterCondition.NotIn, value: U.Object.excludeFromSet() },
 		].concat(Dataview.getActiveFilters(view) as any[]);
 		const sorts: I.Sort[] = [].concat(Dataview.getFilteredSorts(view.sorts));
 		const searchIds = getSearchIds();
 
-		filters.push({ 
-			relationKey: relation.relationKey, 
-			condition: I.FilterCondition.GreaterOrEqual, 
-			value: start, 
-			quickOption: I.FilterQuickOption.ExactDate,
-			format: relation.format,
-		});
-
-		filters.push({ 
-			relationKey: relation.relationKey, 
-			condition: I.FilterCondition.LessOrEqual, 
-			value: end, 
-			quickOption: I.FilterQuickOption.ExactDate,
-			format: relation.format,
-		});
+		filters.push(...calendarDayFilters(relation.relationKey, relation.format, day));
 
 		if (searchIds) {
 			filters.push({ relationKey: 'id', condition: I.FilterCondition.In, value: searchIds || [] });
@@ -170,10 +169,12 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		const options = [
 			{ id: 'open', iconParam: { name: 'common/expand' }, name: translate('commonOpenObject') }
 		] as I.Option[];
+		if (noDate) options.length = 0;
 
 		if (canCreateValue) {
 			options.push({ id: 'add', name: translate('commonNewObject') });
 		};
+		if (!options.length) return;
 
 		S.Menu.open('select', {
 			element: node,
@@ -198,20 +199,23 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		if (!canCreateValue) {
 			return;
 		};
-
 		e?.stopPropagation();
 
 		const { d, m, y, getView, onCreate } = props;
-		const view = getView();
+		const currentView = getView();
+		const dateRelation = S.Record.getRelationByKey(currentView?.groupRelationKey);
+		if (noDate && (currentView?.id != view.id || currentView.groupRelationKey != view.groupRelationKey || weekState.current.subId != subId || weekState.current.noDateCollapsed ||
+			weekState.current.readonly || !isActiveWeekDay(scope, day, subId) || !dateRelation || dateRelation.isReadonlyValue || !isAllowedObject())) return;
 		const details = {};
 
-		if (!S.Record.getRelationByKey(view.groupRelationKey)?.isReadonlyValue) {
-			details[view.groupRelationKey] = U.Date.timestamp(y, m, d, 12, 0, 0);
+		if (!dateRelation?.isReadonlyValue) {
+			details[currentView.groupRelationKey] = noDate ? null : U.Date.timestamp(y, m, d, 12, 0, 0);
 		};
 		onCreate(details);
 	};
 
 	const onOpenDate = () => {
+		if (noDate) return;
 		const { d, m, y, getView } = props;
 		const view = getView();
 
@@ -219,7 +223,7 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 	};
 
 	const canCreate = (): boolean => {
-		if (!view) {
+		if (!view || (noDate && props.noDateCollapsed)) {
 			return false;
 		};
 
@@ -261,20 +265,35 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 	};
 
 	const onWeekDragStart = (e: any, record: any, node: HTMLElement) => {
+		if (pendingWeekRecords.current.has(record.id)) {
+			e.preventDefault();
+			return;
+		};
+		const dateKey = view.groupRelationKey;
+		const originalDate = record[dateKey];
 		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, [ record.id ], {
 			getNode: () => node,
 			onRecordDrop: (targetId: string, ids: string[], position: I.BlockPosition) => {
 				const target = parseWeekTarget(scope, targetId);
-				const relation = S.Record.getRelationByKey(view.groupRelationKey);
+				const live = getView();
+				const relation = S.Record.getRelationByKey(dateKey);
 				const current = S.Detail.get(subId, record.id, keys);
-				if (!target || target.lane || !ids.includes(record.id) || !canWrite(readonly, relation, current) || target.record == current.id) return;
+				if (!target || target.lane || !ids.includes(record.id) || live?.id != view.id || live.groupRelationKey != dateKey ||
+					weekState.current.subId != subId || !canWrite(weekState.current.readonly, relation, current) ||
+					current[dateKey] !== originalDate || target.record == current.id || pendingWeekRecords.current.has(record.id)) return;
 
-				if (!target.subscriptionId) return;
-				const destination = target.record ? S.Detail.get(target.subscriptionId, target.record, [ view.groupRelationKey ]) : null;
+				if (!isActiveWeekDay(scope, day, subId) || !isActiveWeekDay(scope, target.day, target.subscriptionId) ||
+					!S.Record.getRecordIds(subId, '').includes(record.id) ||
+					(target.record && !S.Record.getRecordIds(target.subscriptionId, '').includes(target.record))) return;
+				const destination = target.record ? S.Detail.get(target.subscriptionId, target.record, [ dateKey ]) : null;
 				if (destination?._empty_) return;
-				if (!destination && dayKey(target.day) == dayKey(day)) return;
-				const value = dropTimestamp(target.day, destination?.[view.groupRelationKey], position);
-				C.ObjectListSetDetails([ current.id ], [ { key: view.groupRelationKey, value } ]);
+				if (dayKey(target.day) == dayKey(day) && (!destination || isNoDateDay(day))) return;
+				const value = dropTimestamp(target.day, destination?.[dateKey], position);
+				pendingWeekRecords.current.add(record.id);
+				C.ObjectListSetDetails([ current.id ], [ { key: dateKey, value } ], message => {
+					pendingWeekRecords.current.delete(record.id);
+					if (message.error?.code) Preview.toastShow({ text: translate('blockDataviewBoardDropFailed') });
+				});
 			},
 		});
 	};
@@ -364,9 +383,9 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 					/> 
 				) : ''}
 
-				<div className="number" onClick={onOpenDate}>
+				{!noDate && <div className="number" onClick={onOpenDate}>
 					<div className="inner">{d}</div>
-				</div>
+				</div>}
 			</div>
 
 			<div className="items">

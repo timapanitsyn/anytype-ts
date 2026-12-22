@@ -466,17 +466,28 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 			return { x: 0, y: 0, width: 0, height: 0 };
 		};
 
+		const weekScroll = node.type == I.SelectType.Record && node.obj.closest('.calendarWeekScroll');
 		let cache = cacheNodeMap.current.get(node.id);
-		if (cache) {
+		if (cache && (!weekScroll || cache.weekScrollLeft == weekScroll.scrollLeft)) {
 			return cache;
 		};
 
 		const elRect = node.obj.getBoundingClientRect();
 		const offset = { left: elRect.left + window.scrollX, top: elRect.top + window.scrollY };
 		const rect = U.Dom.getElementRect(node.obj);
+		let width = rect.width;
+		if (weekScroll) {
+			const viewport = weekScroll.getBoundingClientRect();
+			const left = viewport.left + weekScroll.clientLeft + window.scrollX;
+			const sticky = !node.obj.closest('.day.noDate') && weekScroll.querySelector('.table > .head > .noDate');
+			const visibleLeft = sticky ? Math.max(left, sticky.getBoundingClientRect().right + window.scrollX) : left;
+			const edge = Math.min(offset.left + width, left + weekScroll.clientWidth);
+			offset.left = Math.max(offset.left, visibleLeft);
+			width = Math.max(0, edge - offset.left);
+		};
 		const { x, y } = recalcCoords(offset.left, offset.top);
 
-		cache = { x, y, width: rect.width, height: rect.height };
+		cache = { x, y, width, height: rect.height, weekScrollLeft: weekScroll ? weekScroll.scrollLeft : 0 };
 
 		cacheNodeMap.current.set(node.id, cache);
 		return cache;
@@ -485,7 +496,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	const checkEachNode = (e: any, type: I.SelectType, rect: any, node: any, list: string[]): string[] => {
 		const cache = cacheNode(node);
 
-		if (!cache || !U.Common.rectsCollide(rect, cache)) {
+		if (!cache || (!cache.width && node.obj.closest('.calendarWeekScroll')) || !U.Common.rectsCollide(rect, cache)) {
 			return list;
 		};
 
