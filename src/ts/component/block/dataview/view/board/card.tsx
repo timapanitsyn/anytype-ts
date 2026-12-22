@@ -4,6 +4,7 @@ import { Cell, SelectionTarget, ObjectCover, Icon } from 'Component';
 import * as I from 'Interface';
 import { cardInstanceId, boardSelectionId } from './drag';
 import { canWrite } from '../calendar/week';
+import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
 
 interface Props extends I.ViewComponent {
 	id: string;
@@ -25,10 +26,11 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 	const { coverFit, hideIcon } = view;
 	const relations = getVisibleRelations();
 	const groupRelation = S.Record.getRelationByKey(view.groupRelationKey);
-	const isObjectGroup = groupRelation?.format == I.RelationType.Object;
-	const instanceId = isObjectGroup ? cardInstanceId(groupId, id) : id;
-	const idPrefix = isObjectGroup ? `${getIdPrefix()}:${groupId}` : getIdPrefix();
-	const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectGroup);
+	const isMultiValueGroup = isMultiValueBoardFormat(groupRelation?.format);
+	const instanceId = isMultiValueGroup ? cardInstanceId(groupId, id) : id;
+	const selectionId = (isMultiValueGroup || isInline) ? boardSelectionId(block.id, groupId, id) : id;
+	const idPrefix = isMultiValueGroup ? `${getIdPrefix()}:${groupId}` : getIdPrefix();
+	const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isMultiValueGroup);
 	const record = S.Detail.get(subId, id, getKeys(view.id));
 
 	const cn = [ 'card', U.Data.layoutClass(record.id, record.layout) ];
@@ -36,7 +38,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 	const cover = getCoverObject(id);
 	const relationName: any = S.Record.getRelationByKey('name') || {};
 	const canEdit = canCellEdit(relationName, record);
-	const canRemove = isObjectGroup && !Dataview.isEmptyGroup(groupId) && canWrite(readonly, groupRelation, record);
+	const canRemove = isMultiValueGroup && !Dataview.isEmptyGroup(groupId) && canWrite(readonly, groupRelation, record);
 
 	if (coverFit) {
 		cn.push('coverFit');
@@ -50,15 +52,15 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 		e.preventDefault();
 
 		const selection = S.Common.getRef('selectionProvider');
-		const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectGroup);
+		const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isMultiValueGroup);
 		const record = S.Detail.get(subId, id);
 		const cb = {
 			0: () => U.Object.openConfig(e, record),
 			1: () => U.Object.openConfig(e, record),
-			2: () => onContext(e, record.id, subId)
+			2: () => onContext(e, record.id, subId, selectionId)
 		};
 
-		const ids = (isObjectGroup ? selection?.getRecordInstances?.() : selection?.get(I.SelectType.Record)) || [];
+		const ids = (isMultiValueGroup ? selection?.getRecordInstances?.() : selection?.get(I.SelectType.Record)) || [];
 		if (((e.ctrlKey || e.metaKey) && (ids.length > 1)) || keyboard.isSelectionClearDisabled) {
 			return;
 		};
@@ -69,7 +71,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 	};
 
 	const onCellClickHandler = (e: MouseEvent, vr: I.ViewRelation) => {
-		const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectGroup);
+		const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isMultiValueGroup);
 		const record = S.Detail.get(subId, id);
 		const relation = S.Record.getRelationByKey(vr.relationKey);
 
@@ -80,11 +82,11 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 		e.preventDefault();
 		e.stopPropagation();
 
-		if (isObjectGroup && relation.relationKey == 'name') {
+		if (isMultiValueGroup && relation.relationKey == 'name') {
 			onClick(e);
 			return;
 		};
-		onCellClick?.(e, relation.relationKey, record.id, record, isObjectGroup ? groupId : undefined);
+		onCellClick?.(e, relation.relationKey, record.id, record, isMultiValueGroup ? groupId : undefined);
 	};
 
 	const onDragStartCardHandler = (e: any) => {
@@ -93,7 +95,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 			return;
 		};
 
-		const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectGroup);
+		const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isMultiValueGroup);
 		const relations = getVisibleRelations();
 		const record = S.Detail.get(subId, id, relations.map(it => it.relationKey));
 
@@ -169,13 +171,11 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 		</div>
 	);
 
-	if (!isInline) {
-		content = (
-			<SelectionTarget id={isObjectGroup ? boardSelectionId(block.id, groupId, record.id) : record.id} type={I.SelectType.Record}>
-				{content}
-			</SelectionTarget>
-		);
-	};
+	content = (
+		<SelectionTarget id={selectionId} type={I.SelectType.Record}>
+			{content}
+		</SelectionTarget>
+	);
 
 	useEffect(() => {
 		resize();
@@ -194,17 +194,17 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 				draggable={!readonly}
 				onDragStart={onDragStartCardHandler}
 				onClick={e => onClick(e)}
-				onContextMenu={e => onContext(e, record.id, subId)}
+				onContextMenuCapture={e => onContext(e, record.id, subId, selectionId)}
 				{...U.Common.dataProps({ id: record.id })}
 				{...U.Common.animationProps({
 					transition: { duration: 0.2, delay: 0.1 },
 				})}
 			>
-				{!isObjectGroup && canEdit && config.experimental ? (
+				{!isMultiValueGroup && canEdit && config.experimental ? (
 					<Icon
 						name="common/edit"
 						className={[ 'edit', isEditing ? 'enabled' : '' ].join(' ')}
-						onClick={e => onEditModeClick(e, record.id, isObjectGroup ? groupId : undefined)}
+						onClick={e => onEditModeClick(e, record.id, isMultiValueGroup ? groupId : undefined)}
 					/>
 				) : ''}
 

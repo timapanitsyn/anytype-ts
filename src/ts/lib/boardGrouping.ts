@@ -37,6 +37,8 @@ export const writeBoardPreferences = (rootId: string, blockId: string, viewId: s
 	runInAction(() => box.set(next));
 };
 
+export const isMultiValueBoardFormat = (format: I.RelationType) => [ I.RelationType.Object, I.RelationType.MultiSelect ].includes(format);
+
 export const getObjectBoardOptions = (rootId: string, blockId: string, targetId = rootId) => {
 	const relations = Relation.getSetOfObjects(rootId, targetId, I.ObjectLayout.Relation).concat(S.Record.getDataviewRelations(rootId, blockId));
 	return U.Common.arrayUniqueObjects(relations.filter(it => it && it.format == I.RelationType.Object && !it.isHidden && !it.isDeleted && !it.isArchived), 'relationKey').map(it => ({
@@ -69,8 +71,8 @@ export const objectBoardGroupIds = (values: unknown[]): string[] => {
 	return [ ...ids ].sort();
 };
 
-export const buildObjectBoardGroups = (ids: string[], saved: GroupPreference[]) => {
+export const buildObjectBoardGroups = (ids: string[], saved: GroupPreference[], defaultColors: Record<string, string> = {}) => {
 	const order = new Map(saved.map(it => [ it.groupId, it ]));
-	return [ 'empty', ...ids ].map(id => ({ id, value: id == 'empty' ? [] : [ id ], isHidden: !!order.get(id)?.isHidden, bgColor: order.get(id)?.bgColor || 'grey' }))
+	return [ 'empty', ...ids ].map(id => ({ id, value: id == 'empty' ? [] : [ id ], isHidden: !!order.get(id)?.isHidden, bgColor: order.get(id)?.bgColor || defaultColors[id] || 'grey' }))
 		.sort((a, b) => (order.get(a.id)?.index ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id)?.index ?? Number.MAX_SAFE_INTEGER));
 };

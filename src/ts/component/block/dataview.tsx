@@ -21,8 +21,8 @@ import ViewTimeline from './dataview/view/timeline';
 import * as I from 'Interface';
 import Storage from 'Lib/storage';
 import { focus } from 'Lib/focus';
-import { getEffectiveBoardView } from 'Lib/boardGrouping';
-import { cardInstanceId } from './dataview/view/board/drag';
+import { getEffectiveBoardView, isMultiValueBoardFormat } from 'Lib/boardGrouping';
+import { cardInstanceId, getContextRecordInstances, getSelectionObjectId } from './dataview/view/board/drag';
 
 interface Props extends I.BlockComponent {
 	isInline?: boolean;
@@ -364,7 +364,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 	const getSubId = (groupId?: string): string => {
 		let ret = '';
 		if (groupId) {
-			ret = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectBoard());
+			ret = Dataview.getBoardSubId(rootId, block.id, groupId, isMultiValueBoard());
 		} else {
 			ret = S.Record.getSubId(rootId, block.id);
 		};
@@ -406,9 +406,9 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 	};
 
 	const getBoardView = (viewId?: string): I.View => getEffectiveBoardView(rootId, block.id, getView(viewId), getObjectId());
-	const isObjectBoard = () => {
+	const isMultiValueBoard = () => {
 		const view = getBoardView();
-		return view?.type == I.ViewType.Board && S.Record.getRelationByKey(view.groupRelationKey)?.format == I.RelationType.Object;
+		return view?.type == I.ViewType.Board && isMultiValueBoardFormat(S.Record.getRelationByKey(view.groupRelationKey)?.format);
 	};
 
 	const getSources = (): string[] => {
@@ -900,7 +900,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 	};
 
-	const onContext = (e: any, id: string, subId?: string): void => {
+	const onContext = (e: any, id: string, subId?: string, instanceId?: string): void => {
 		e.preventDefault();
 		e.stopPropagation();
 
@@ -919,7 +919,12 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 		
 		let objectIds = selection?.get(I.SelectType.Record) || [];
-		if (!objectIds.length || !objectIds.includes(id)) {
+		if (instanceId) {
+			const instances = getContextRecordInstances(instanceId, selection?.getRecordInstances() || [], S.Record.getRecordIds(subId, ''));
+			if (!instances.length) return;
+			objectIds = U.Common.arrayUnique(instances.map(getSelectionObjectId));
+			selection?.setRecordInstances(instances);
+		} else if (!objectIds.length || !objectIds.includes(id)) {
 			objectIds = [ id ];
 			selection?.set(I.SelectType.Record, objectIds);
 		};
@@ -927,7 +932,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		S.Menu.open('objectContext', {
 			classNameWrap: 'fromBlock',
 			rect: { width: 0, height: 0, x: x + 4, y: y },
-			onClose: () => selection.clear(),
+			onClose: () => selection?.clear(),
 			data: {
 				blockId: block.id,
 				targetId: getObjectId(),
@@ -1481,7 +1486,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 			return [];
 		};
 
-		return Dataview.applyObjectOrder(rootId, block.id, view.id, groupId, records, isObjectBoard());
+		return Dataview.applyObjectOrder(rootId, block.id, view.id, groupId, records, isMultiValueBoard());
 	};
 
 	const onSelectToggle = (e: MouseEvent, id: string) => {

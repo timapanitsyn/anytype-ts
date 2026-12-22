@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useRef, useImperativeHandle } from 'react
 
 import { MenuItemVertical } from 'Component';
 import * as I from 'Interface';
+import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
 
 const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	
@@ -10,9 +11,9 @@ const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const { rootId, blockId, groupId, getView } = data;
 	const view = getView();
 	const n = useRef(0);
-	const isObjectGroup = S.Record.getRelationByKey(view.groupRelationKey)?.format == I.RelationType.Object;
-	const groupStoreId = Dataview.getBoardGroupStoreId(blockId, isObjectGroup);
-	const group = Dataview.getBoardGroup(rootId, blockId, groupId, isObjectGroup);
+	const isMultiValueGroup = isMultiValueBoardFormat(S.Record.getRelationByKey(view.groupRelationKey)?.format);
+	const groupStoreId = Dataview.getBoardGroupStoreId(blockId, isMultiValueGroup);
+	const group = Dataview.getBoardGroup(rootId, blockId, groupId, isMultiValueGroup);
 	const colorRef = useRef(group?.bgColor);
 	const isHiddenRef = useRef(group?.isHidden);
 

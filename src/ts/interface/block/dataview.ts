@@ -204,7 +204,7 @@ export interface ViewComponent {
 	closeFilters?: () => void;
 	onTemplateMenu?: (e: any, dur: number) => void;
 	onCellClick?(e: any, key: string, id?: string, record?: any, groupId?: string): void;
-	onContext?(e: any, id: string, subId?: string): void;
+	onContext?(e: any, id: string, subId?: string, instanceId?: string): void;
 	onCellChange?: (id: string, key: string, value: any, callBack?: (message: any) => void) => void;
 	onDragRecordStart?: (e: any, id?: string) => void;
 	onSelectToggle?: (e: MouseEvent, id: string) => void;

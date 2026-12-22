@@ -1,4 +1,5 @@
 import React, { forwardRef, useRef, useEffect, useImperativeHandle } from 'react';
+import { observer } from 'mobx-react-lite';
 import { AutoSizer, CellMeasurer, InfiniteLoader, List, CellMeasurerCache } from 'react-virtualized';
 import { DndContext, closestCenter, useSensors, useSensor, PointerSensor, KeyboardSensor } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove, useSortable } from '@dnd-kit/sortable';
@@ -6,7 +7,7 @@ import { restrictToVerticalAxis, restrictToFirstScrollableAncestor } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { Icon, Switch, Cell } from 'Component';
 import * as I from 'Interface';
-import { getEffectiveBoardView } from 'Lib/boardGrouping';
+import { getEffectiveBoardView, isMultiValueBoardFormat } from 'Lib/boardGrouping';
 
 const HEIGHT = 28;
 const LIMIT = 20;
@@ -18,8 +19,10 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const { readonly, rootId, blockId, getView } = data;
 	const view = getEffectiveBoardView(rootId, blockId, getView(), data.getTarget?.()?.id);
 	const block = S.Block.getLeaf(rootId, blockId);
-	const isObjectGroup = S.Record.getRelationByKey(view.groupRelationKey)?.format == I.RelationType.Object;
-	const groupStoreId = Dataview.getBoardGroupStoreId(blockId, isObjectGroup);
+	const format = S.Record.getRelationByKey(view.groupRelationKey)?.format;
+	const isObjectGroup = format == I.RelationType.Object;
+	const isMultiValueGroup = isMultiValueBoardFormat(format);
+	const groupStoreId = Dataview.getBoardGroupStoreId(blockId, isMultiValueGroup);
 	const allowedView = S.Block.checkFlags(rootId, blockId, [ I.RestrictionDataview.View ]);
 	const cache = useRef(null);
 	const listRef = useRef(null);
@@ -32,7 +35,7 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	);
 
 	const getItems = () => {
-		return Dataview.getGroups(rootId, blockId, view.id, true, isObjectGroup);
+		return Dataview.getGroups(rootId, blockId, view.id, true, isMultiValueGroup);
 	};
 
 	const rebind = () => {
@@ -139,13 +142,14 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		U.Dom.css(obj, { height: `${height}px` });
 	};
 
-	const Item = (item: any) => {
+	const Item = observer((item: any) => {
 		const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id, disabled: !allowedView });
 		const canHide = allowedView;
 		const canEdit = !readonly && allowedView;
-		const subId = (isObjectGroup ? Dataview.getBoardGroupDetailsSubId(rootId, blockId) : '') || S.Record.getSubId(rootId, [ blockId, item.id ].join(':'));
-		const linked = isObjectGroup && !Dataview.isEmptyGroup(item.id) ? S.Detail.get(subId, item.id, [ 'name', 'isArchived', 'isDeleted' ]) : null;
-		const unavailable = linked && (linked._empty_ || linked.isDeleted || linked.isArchived);
+		const details = isObjectGroup ? Dataview.getBoardGroupDetails(rootId, blockId, item.id) : null;
+		const subId = details?.subId || (isMultiValueGroup ? Dataview.getBoardSubId(rootId, blockId, item.id, true) : S.Record.getSubId(rootId, [ blockId, item.id ].join(':')));
+		const linked = isObjectGroup ? details?.object : isMultiValueGroup && !Dataview.isEmptyGroup(item.id) ? S.Record.getOption(item.id) : null;
+		const unavailable = isMultiValueGroup && !Dataview.isEmptyGroup(item.id) && (!linked || linked.isDeleted || linked.isArchived);
 		const cn = [ 'item' ];
 		const head = {};
 		const style = {
@@ -194,7 +198,7 @@ const MenuGroupList = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 				) : ''}
 			</div>
 		);
-	};
+	});
 	
 	if (!cache.current) {
 		cache.current = new CellMeasurerCache({

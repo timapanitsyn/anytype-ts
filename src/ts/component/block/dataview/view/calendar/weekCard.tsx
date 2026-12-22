@@ -23,6 +23,7 @@ const WeekCard = (props: Props) => {
 	const nodeRef = useRef<HTMLDivElement>(null);
 	const relations = weekRelations(props);
 	const idPrefix = `week-${targetId}`;
+	const selectionId = (grouped || isInline) ? weekSelectionId(block.id, targetId, record.id) : record.id;
 	const canEditTask = !readonly && !record.isReadonly && S.Block.isAllowed(record.restrictions, [ I.RestrictionObject.Details ]) && U.Object.isTaskLayout(record.layout);
 	const dateRelation = S.Record.getRelationByKey(view.groupRelationKey);
 	const draggable = canDrag && canWrite(readonly, dateRelation, record);
@@ -35,7 +36,7 @@ const WeekCard = (props: Props) => {
 	};
 
 	const onOpen = (e: any) => {
-		if (grouped && ((e.ctrlKey || e.metaKey || e.shiftKey) || keyboard.isSelectionClearDisabled)) return;
+		if ((grouped || isInline) && ((e.ctrlKey || e.metaKey || e.shiftKey) || keyboard.isSelectionClearDisabled)) return;
 		U.Object.openConfig(e, record);
 	};
 	let content = (
@@ -78,15 +79,15 @@ const WeekCard = (props: Props) => {
 		</div>
 	);
 
-	if (grouped && !isInline) {
-		content = <SelectionTarget id={weekSelectionId(block.id, targetId, record.id)} type={I.SelectType.Record}>{content}</SelectionTarget>;
+	if (grouped || isInline) {
+		content = <SelectionTarget id={selectionId} type={I.SelectType.Record}>{content}</SelectionTarget>;
 	};
 
 	return (
 		<div ref={nodeRef} id={`record-${targetId}`} className="record weekCard" draggable={draggable}
 			{...U.Common.dataProps({ id: record.id })}
 			onClick={onOpen}
-			onContextMenu={e => { e.stopPropagation(); onContext(e, record.id, subId); }}
+			onContextMenuCapture={e => onContext(e, record.id, subId, selectionId)}
 			onDoubleClick={e => e.stopPropagation()}
 			onDragStart={e => {
 				if (draggable) onWeekDragStart(e, record, nodeRef.current);

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Icon, LoadMore, Cell } from 'Component';
 import Card from './card';
 import { cardInstanceId } from './drag';
+import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
 import * as I from 'Interface';
 
 interface Props extends I.ViewComponent {
@@ -40,7 +41,9 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 	} = props;
 	const view = getView();
 	const { coverRelationKey, hideIcon } = view;
-	const isObjectGroup = S.Record.getRelationByKey(view.groupRelationKey)?.format == I.RelationType.Object;
+	const format = S.Record.getRelationByKey(view.groupRelationKey)?.format;
+	const isObjectGroup = format == I.RelationType.Object;
+	const isMultiValueGroup = isMultiValueBoardFormat(format);
 	const target = getTarget();
 	const subId = getSubId();
 	const { total } = S.Record.getMeta(subId, '');
@@ -48,13 +51,14 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 	const head = {};
 	const cn = [ 'column' ];
 	const cnbg = [];
-	const group = Dataview.getBoardGroup(rootId, block.id, id, isObjectGroup);
+	const group = Dataview.getBoardGroup(rootId, block.id, id, isMultiValueGroup);
 	const order = (block.content.groupOrder || []).find(it => it.viewId == view.id);
-	const orderGroup = isObjectGroup ? {} : (order?.groups || []).find(it => it.groupId == id) || {};
+	const orderGroup = isMultiValueGroup ? {} : (order?.groups || []).find(it => it.groupId == id) || {};
 	const isAllowedObject = props.isAllowedObject();
-	const detailsSubId = isObjectGroup ? Dataview.getBoardGroupDetailsSubId(rootId, block.id) || subId : subId;
-	const linked = isObjectGroup && !Dataview.isEmptyGroup(id) ? S.Detail.get(detailsSubId, id, [ 'name', 'isArchived', 'isDeleted' ]) : null;
-	const unavailable = linked && (linked._empty_ || linked.isDeleted || linked.isArchived);
+	const details = isObjectGroup ? Dataview.getBoardGroupDetails(rootId, block.id, id, subId) : null;
+	const detailsSubId = details?.subId || subId;
+	const linked = isObjectGroup ? details?.object : isMultiValueGroup && !Dataview.isEmptyGroup(id) ? S.Record.getOption(id) : null;
+	const unavailable = isMultiValueGroup && !Dataview.isEmptyGroup(id) && (!linked || linked.isDeleted || linked.isArchived);
 	const tooltip = Dataview.getCreateTooltip(rootId, block.id, target.id, view.id);
 	const nodeRef = useRef(null);
 	const offset = useRef(0);
@@ -94,12 +98,12 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 		const limit = getLimit() + offset.current;
 		const filters: I.Filter[] = [
 			{ relationKey: 'resolvedLayout', condition: I.FilterCondition.NotIn, value: U.Object.excludeFromSet() },
-			Dataview.getGroupFilter(relation, value),
+			Dataview.getGroupFilter(relation, value, isMultiValueGroup),
 		].concat(Dataview.getActiveFilters(view) as any[]);
 		const sorts: I.Sort[] = [].concat(Dataview.getFilteredSorts(view.sorts));
 		const searchIds = getSearchIds();
 
-		if (objectIds.length && (!isObjectGroup || !sorts.length)) {
+		if (objectIds.length && (!isMultiValueGroup || !sorts.length)) {
 			sorts.unshift({ relationKey: 'id', type: I.SortType.Custom, customOrder: objectIds });
 		};
 
@@ -268,7 +272,7 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 				<div className="bg">
 					{items.map((item: any, i: number) => (
 						<Card
-							ref={ref => onRefRecord(ref, isObjectGroup ? cardInstanceId(id, item.id) : item.id)}
+							ref={ref => onRefRecord(ref, isMultiValueGroup ? cardInstanceId(id, item.id) : item.id)}
 							key={[ 'board', view.id, id, item.id ].join('-')}
 							{...props}
 							id={item.id}

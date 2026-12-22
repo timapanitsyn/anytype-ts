@@ -7,7 +7,9 @@ import { StickyScrollbar } from 'Component';
 import Empty from '../empty';
 import Column from './board/column';
 import { cardInstanceId, boardSelectionId, getBoardSelection, changeLinks, insertAtEdge, LinkAction } from './board/drag';
+import { confirmRemoveGroupValue } from './board/remove';
 import { canWrite } from './calendar/week';
+import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
 import * as I from 'Interface';
 
 const PADDING = 46;
@@ -20,8 +22,8 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const { rootId, block, getView, getTarget, className, onViewSettings, isInline, isPopup, readonly, objectOrderUpdate, getWrapperWidth, isAllowedObject, getSearchIds, getKeys } = props;
 	const view = getView();
 	const relation = S.Record.getRelationByKey(view.groupRelationKey);
-	const isObjectGroup = relation?.format == I.RelationType.Object;
-	const getCardId = (groupId: string, recordId: string) => isObjectGroup ? cardInstanceId(groupId, recordId) : recordId;
+	const isMultiValueGroup = isMultiValueBoardFormat(relation?.format);
+	const getCardId = (groupId: string, recordId: string) => isMultiValueGroup ? cardInstanceId(groupId, recordId) : recordId;
 	const cn = [ 'viewContent', className ];
 	const nodeRef = useRef(null);
 	const scrollRef = useRef(null);
@@ -39,6 +41,8 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const selectedInstances = useRef<{ groupId: string, recordId: string }[]>([]);
 	const pendingObjects = useRef(new Set<string>());
 	const active = useRef(true);
+	const readonlyRef = useRef(readonly);
+	readonlyRef.current = readonly;
 	const lastDragPoint = useRef(null);
 	const revealTarget = useRef<{ id: string, isTop: boolean, point: { pageX: number, pageY: number } }>(null);
 	const revealOnDrag = useRef(false);
@@ -181,7 +185,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
 	const getGroups = (withHidden: boolean) => {
 		const view = getView();
-		return view ? Dataview.getGroups(rootId, block.id, view.id, withHidden, isObjectGroup) : [];
+		return view ? Dataview.getGroups(rootId, block.id, view.id, withHidden, isMultiValueGroup) : [];
 	};
 
 	// "No value" stays mounted while it has no cards, so its own subscription can tell when it gets some,
@@ -191,7 +195,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	// A board re-render would re-render every card and remount a card name that is being edited
 	const isGroupHiddenEmpty = (groupId: string): boolean => {
 		// Read even while a drag holds the state, so the column keeps observing it
-		const isHidden = Dataview.isGroupHiddenEmpty(rootId, block.id, groupId, isObjectGroup);
+		const isHidden = Dataview.isGroupHiddenEmpty(rootId, block.id, groupId, isMultiValueGroup);
 
 		if (Dataview.isEmptyGroup(groupId) && (emptyHiddenForDrag.current !== null)) {
 			return emptyHiddenForDrag.current;
@@ -512,7 +516,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
 			// A drop next to a hidden column can leave the drawn columns as they were: keep the saved order then
 			if (getDrawnIds(list) != getDrawnIds(groups)) {
-				S.Record.groupsSet(rootId, Dataview.getBoardGroupStoreId(block.id, isObjectGroup), groups);
+				S.Record.groupsSet(rootId, Dataview.getBoardGroupStoreId(block.id, isMultiValueGroup), groups);
 
 				groups.forEach((it: any, i: number) => {
 					update.push({ ...it, groupId: it.id, index: i });
@@ -537,11 +541,11 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		};
 		
 		const selection = S.Common.getRef('selectionProvider');
-		const selectedIds = selection?.get(I.SelectType.Record) || [];
-		if (isObjectGroup) {
-			const instance = boardSelectionId(block.id, groupId, record.id);
-			const instances: string[] = selection?.getRecordInstances?.() || [];
-			const selected = instances.includes(instance) ? instances.map(getBoardSelection).filter(it => it?.blockId == block.id) : [];
+		const instance = boardSelectionId(block.id, groupId, record.id);
+		const instances: string[] = selection?.getRecordInstances?.() || [];
+		const selected = instances.includes(instance) ? instances.map(getBoardSelection).filter(it => it?.blockId == block.id) : [];
+		const selectedIds = isInline ? selected.map(it => it.recordId) : (selection?.get(I.SelectType.Record) || []);
+		if (isMultiValueGroup) {
 			// If two representations of one object were selected, the dragged representation takes priority.
 			const unique = new Map<string, ReturnType<typeof getBoardSelection>>(selected.map(it => [ it.recordId, it ]));
 			unique.set(record.id, { blockId: block.id, groupId, recordId: record.id });
@@ -732,16 +736,16 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 			return;
 		};
 
-		if (isObjectGroup) {
+		if (isMultiValueGroup) {
 			selectedRecordIds.current = [];
-			onObjectDrop(current, target, before, orderedIds);
+			onMultiValueDrop(current, target, before, orderedIds);
 			return;
 		};
 
 		const view = getView();
-		const oldSubId = Dataview.getBoardSubId(rootId, block.id, current.groupId, isObjectGroup);
-		const newSubId = Dataview.getBoardSubId(rootId, block.id, newGroupId.current, isObjectGroup);
-		const newGroup = Dataview.getBoardGroup(rootId, block.id, newGroupId.current, isObjectGroup);
+		const oldSubId = Dataview.getBoardSubId(rootId, block.id, current.groupId, isMultiValueGroup);
+		const newSubId = Dataview.getBoardSubId(rootId, block.id, newGroupId.current, isMultiValueGroup);
+		const newGroup = Dataview.getBoardGroup(rootId, block.id, newGroupId.current, isMultiValueGroup);
 		const change = current.groupId != newGroupId.current;
 
 		let records: any[] = [];
@@ -753,7 +757,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		selectedRecordIds.current.forEach(id => {
 			// Find which group this record belongs to by checking each group
 			for (const groupId of allGroupIds) {
-				const groupSubId = Dataview.getBoardSubId(rootId, block.id, groupId, isObjectGroup);
+				const groupSubId = Dataview.getBoardSubId(rootId, block.id, groupId, isMultiValueGroup);
 				const groupRecordIds = S.Record.getRecordIds(groupSubId, '');
 				if (groupRecordIds.includes(id)) {
 					if (!recordsBySourceGroup.has(groupId)) {
@@ -789,7 +793,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 					return;
 				};
 
-				const sourceSubId = Dataview.getBoardSubId(rootId, block.id, sourceGroupId, isObjectGroup);
+				const sourceSubId = Dataview.getBoardSubId(rootId, block.id, sourceGroupId, isMultiValueGroup);
 
 				ids.forEach((id, idx) => {
 					const relations = view.relations;
@@ -848,7 +852,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const notify = (key: string) => Preview.toastShow({ text: translate(key) });
 
 	const getLink = (groupId: string): string => {
-		const group = Dataview.getBoardGroup(rootId, block.id, groupId, isObjectGroup);
+		const group = Dataview.getBoardGroup(rootId, block.id, groupId, isMultiValueGroup);
 		return Relation.getArrayValue(group?.value)[0] || '';
 	};
 
@@ -873,20 +877,30 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
 	const onRemoveCard = (groupId: string, record: any) => {
 		const view = getView();
-		const relation = S.Record.getRelationByKey(view.groupRelationKey);
-		const current = getLinkRecord(groupId, record.id);
-		if (!canWrite(readonly, relation, current) || pendingObjects.current.has(record.id)) return;
-		const next = changeLinks(Relation.getArrayValue(current[view.groupRelationKey]), getLink(groupId), '', 'remove', relation.maxCount);
-		if (next) {
-			commitLinks(record.id, view.groupRelationKey, next);
+		const key = view.groupRelationKey;
+		const relation = S.Record.getRelationByKey(key);
+		const value = getLink(groupId);
+		if (!relation || !value) return;
+		const linked = relation.format == I.RelationType.Object ?
+			Dataview.getBoardGroupObject(rootId, block.id, groupId, getSubId(groupId)) : S.Record.getOption(value);
+		const valueName = linked && !linked._empty_ ? (relation.format == I.RelationType.Object ? U.Object.name(linked) : linked.name || value) : value;
+		const readValues = () => {
+			const live = getView();
+			const liveRelation = S.Record.getRelationByKey(key);
+			if (!active.current || live?.id != view.id || live.groupRelationKey != key || !isMultiValueBoardFormat(liveRelation?.format) ||
+				pendingObjects.current.has(record.id)) return null;
+			const current = getLinkRecord(groupId, record.id);
+			return canWrite(readonlyRef.current, liveRelation, current) ? Relation.getArrayValue(current[key]) : null;
 		};
+		confirmRemoveGroupValue(value, valueName, relation.name || key, readValues, next => commitLinks(record.id, key, next));
 	};
 
-	const onObjectDrop = (current: any, target: any, before: boolean, selected: { groupId: string, recordId: string }[]) => {
+	const onMultiValueDrop = (current: any, target: any, before: boolean, selected: { groupId: string, recordId: string }[]) => {
 		if (!target || readonly) return;
 		const view = getView();
 		const key = view.groupRelationKey;
 		const relation = S.Record.getRelationByKey(key);
+		if (!isMultiValueBoardFormat(relation?.format)) return;
 		const targetGroupId = target.groupId;
 		const targetLink = getLink(targetGroupId);
 		const anchor = target.isAdd ? '' : target.recordId;
@@ -896,11 +910,19 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		if (!instances.length || (!changing && sorted)) return;
 
 		const snapshots = instances.map(it => ({ ...it, source: getLink(it.groupId), values: Relation.getArrayValue(getLinkRecord(it.groupId, it.recordId)[key]).slice() }));
-		const valid = (action: LinkAction) => snapshots.every(it => {
-			const record = getLinkRecord(it.groupId, it.recordId);
-			return !pendingObjects.current.has(it.recordId) && canWrite(readonly, relation, record) &&
-				changeLinks(it.values, it.source, targetLink, action, relation.maxCount) !== null;
-		});
+		const valid = (action: LinkAction) => {
+			const liveRelation = S.Record.getRelationByKey(key);
+			if (!isMultiValueBoardFormat(liveRelation?.format) || liveRelation.format != relation.format) return false;
+			if (changing && targetLink && liveRelation.format == I.RelationType.MultiSelect) {
+				const option = S.Record.getOption(targetLink);
+				if (!option || option.isArchived || option.isDeleted) return false;
+			};
+			return snapshots.every(it => {
+				const record = getLinkRecord(it.groupId, it.recordId);
+				return !pendingObjects.current.has(it.recordId) && canWrite(readonlyRef.current, liveRelation, record) &&
+					changeLinks(it.values, it.source, targetLink, action, liveRelation.maxCount) !== null;
+			});
+		};
 
 		const commit = (action: LinkAction) => {
 			const live = getView();
@@ -935,7 +957,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 			let remaining = snapshots.length;
 			const successes: string[] = [];
 			snapshots.forEach(it => {
-				const next = changeLinks(it.values, it.source, targetLink, action, relation.maxCount);
+				const next = changeLinks(it.values, it.source, targetLink, action, S.Record.getRelationByKey(key).maxCount);
 				const done = (success: boolean) => {
 					if (success) successes.push(it.recordId);
 					if (!--remaining) saveOrder(successes);
@@ -955,16 +977,17 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		const el = U.Dom.select(`#record-${U.Common.esc(target.id)}`, nodeRef.current);
 		if (!el) return;
 		const options = [
-			{ id: 'move', name: translate('blockDataviewBoardMoveHere'), disabled: !valid('move') },
-			{ id: 'add', name: translate('blockDataviewBoardAddHere'), disabled: !valid('add') },
+			{ id: 'move', action: 'move', name: translate('blockDataviewBoardMoveHere'), iconParam: { name: 'menu/action/move' }, disabled: !valid('move') },
+			{ id: 'addLink', action: 'add', name: translate('blockDataviewBoardAddHere'), iconParam: { name: 'plus/menu' }, disabled: !valid('add') },
 		];
 		S.Menu.open('select', {
+			className: 'groupLinkActions',
 			element: el,
 			offsetY: before ? -el.offsetHeight : 0,
 			data: {
 				options,
 				noVirtualisation: true,
-				onSelect: (e: any, item: any) => commit(item.id as LinkAction),
+				onSelect: (e: any, item: any) => commit(item.action as LinkAction),
 			},
 		});
 	};
@@ -996,7 +1019,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	};
 
 	const getSubId = (id: string): string => {
-		return Dataview.getBoardSubId(rootId, block.id, id, isObjectGroup);
+		return Dataview.getBoardSubId(rootId, block.id, id, isMultiValueGroup);
 	};
 
 	const resize = () => {

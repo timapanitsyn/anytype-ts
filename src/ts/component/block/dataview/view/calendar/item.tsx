@@ -2,7 +2,7 @@ import React, { forwardRef, useRef, useEffect, useImperativeHandle, useMemo, use
 import { IconObject, ObjectName, Icon, DropTarget, LoadMore } from 'Component';
 import * as I from 'Interface';
 import WeekCard from './weekCard';
-import { calendarQueryOptions, canWrite, dayKey, dropTimestamp, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget } from './week';
+import { calendarQueryOptions, canWrite, dayKey, dropTimestamp, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget, monthTarget, parseMonthTarget } from './week';
 
 interface Props extends I.ViewComponent {
 	d: number;
@@ -47,7 +47,7 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 	const { total } = S.Record.getMeta(subId, '');
 	const cn = [ 'day' ];
 	const relation = S.Record.getRelationByKey(view.groupRelationKey);
-	const canDrag = relation && !relation.isReadonlyValue && (!week || !readonly);
+	const canDrag = relation && !relation.isReadonlyValue && !readonly;
 	const nodeRef = useRef(null);
 
 	if (className) {
@@ -205,7 +205,7 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		const view = getView();
 		const details = {};
 
-		if (!week || !S.Record.getRelationByKey(view.groupRelationKey)?.isReadonlyValue) {
+		if (!S.Record.getRelationByKey(view.groupRelationKey)?.isReadonlyValue) {
 			details[view.groupRelationKey] = U.Date.timestamp(y, m, d, 12, 0, 0);
 		};
 		onCreate(details);
@@ -224,39 +224,39 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 		};
 
 		const groupRelation = S.Record.getRelationByKey(view.groupRelationKey);
-		return groupRelation && (!groupRelation.isReadonlyValue || isToday) && (!week || !readonly) && isAllowedObject();
+		return groupRelation && (!groupRelation.isReadonlyValue || isToday) && !readonly && isAllowedObject();
 	};
 
 	const onDragStart = (e: any, item: any) => {
+		if (!canWrite(readonly, relation, item)) {
+			e.preventDefault();
+			return;
+		};
+		const node = e.currentTarget;
 		S.Common.getRef('dragProvider')?.onDragStart(e, I.DropType.Record, [ item.id ], {
-			getNode: () => nodeRef.current,
+			getNode: () => node,
 			onRecordDrop,
 		});
 	};
 
-	const onRecordDrop = (targetId: string, ids: [], position: I.BlockPosition) => {
-		if (!view) {
+	const onRecordDrop = (targetId: string, ids: string[], position: I.BlockPosition) => {
+		const dateRelation = view ? S.Record.getRelationByKey(view.groupRelationKey) : null;
+		if (readonly || !dateRelation || dateRelation.isReadonlyValue) {
 			return;
 		};
 
-		let value = 0;
-
-		if (targetId.match(/^empty-/)) {
-			const [ , y, m, d ] = targetId.split('-').map(Number);
-			
-			value = U.Date.timestamp(y, m, d, 0, 0, 0);
-		} else {
-			const records = S.Record.getRecords(subId);
-			const target = records.find(r => r.id == targetId);
-			if (!target) {
-				return;
-			};
-
-			value = target[view.groupRelationKey] + (position == I.BlockPosition.Bottom ? 1 : 0);
+		const target = parseMonthTarget(scope, targetId);
+		if (!target || !target.subscriptionId || ids.includes(target.record)) {
+			return;
 		};
-
-		if (value) {
-			C.ObjectListSetDetails(ids, [ { key: view.groupRelationKey, value } ]);
+		const destination = target.record ? S.Detail.get(target.subscriptionId, target.record, [ view.groupRelationKey ]) : null;
+		if (destination?._empty_) {
+			return;
+		};
+		const writableIds = ids.filter(id => canWrite(readonly, dateRelation, S.Detail.get(subId, id, keys)));
+		if (writableIds.length) {
+			const value = dropTimestamp(target.day, destination?.[view.groupRelationKey], position);
+			C.ObjectListSetDetails(writableIds, [ { key: view.groupRelationKey, value } ]);
 		};
 	};
 
@@ -305,7 +305,7 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 
 		if (canDrag) {
 			content = (
-				<DropTarget {...props} rootId={rootId} id={item.id} dropType={I.DropType.Record} viewType={view.type}>
+				<DropTarget {...props} rootId={rootId} id={monthTarget(scope, day, item.id, subId)} dropType={I.DropType.Record} viewType={view.type}>
 					{content}
 				</DropTarget>
 			);
@@ -316,7 +316,8 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 			<div 
 				id={`record-${item.id}`}
 				className="record" 
-				draggable={canDrag}
+				draggable={canWrite(readonly, relation, item)}
+				data-id={item.id}
 				onContextMenu={e => onContext(e, item.id)}
 				onMouseEnter={e => onMouseEnter(e, item)}
 				onMouseLeave={onMouseLeave}
@@ -376,9 +377,11 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 
 				{more}
 
-				{week ? (canDrag && <DropTarget rootId={rootId} id={weekTarget(scope, day, '', '', subId)} className="weekEmptyTarget" isTargetBottom={true} dropType={I.DropType.Record} viewType={view.type} />) : (
-					<DropTarget {...props} rootId={rootId} id={[ 'empty', y, m, d ].join('-')} isTargetBottom={true} dropType={I.DropType.Record} viewType={view.type} />
-				)}
+				{canDrag && (week ? (
+					<DropTarget rootId={rootId} id={weekTarget(scope, day, '', '', subId)} className="weekEmptyTarget" isTargetBottom={true} dropType={I.DropType.Record} viewType={view.type} />
+				) : (
+					<DropTarget rootId={rootId} id={monthTarget(scope, day, '', subId)} isTargetBottom={true} dropType={I.DropType.Record} viewType={view.type} />
+				))}
 			</div>
 		</div>
 	);

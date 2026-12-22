@@ -868,25 +868,35 @@ const DragProvider = forwardRef<I.DragProviderRefProps, Props>((props, ref: any)
 		setHoverData(null);
 		setPosition(I.BlockPosition.None);
 
-		for (const [ key, value ] of objectData.current) {
-			const { y, height, dropType } = value;
-
+		const dropType = dragData.current?.dropType || String(data.droptype || '');
+		const rootId = dragData.current?.rootId || String(data.rootid || '');
+		const ids = dragData.current?.ids || data.ids || [];
+		const sourceBlock = dropType == I.DropType.Record ? origin.current?.getNode?.()?.closest?.('.block.blockDataview') : null;
+		let firstMatch = null;
+		for (const value of objectData.current.values()) {
+			const { y, height, dropType: targetType } = value;
 			let { x, width } = value;
-			if (dropType == I.DropType.Block) {
+			if (targetType == I.DropType.Block) {
 				x -= OFFSET;
 				width += OFFSET * 2;
 			};
 
 			if ((ex >= x) && (ex <= x + width) && (ey >= y) && (ey <= y + height)) {
-				setHoverData(value);
-				break;
+				// Inline dataviews are wrapped in a block drop target, which geometrically
+				// contains every record. An internal record drag must prefer its nested target.
+				if (sourceBlock && (targetType == I.DropType.Record) &&
+					(value.obj.closest('.block.blockDataview') == sourceBlock)) {
+					firstMatch = value;
+					break;
+				};
+				if (!firstMatch) {
+					firstMatch = value;
+				};
 			};
 		};
+		setHoverData(firstMatch);
 
 		let hd = hoverData.current;
-		const dropType = String(data.droptype) || '';
-		const rootId = String(data.rootid) || '';
-		const ids = data.ids || [];
 
 		let x = 0;
 		let y = 0;

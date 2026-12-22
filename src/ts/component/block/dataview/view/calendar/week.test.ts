@@ -4,7 +4,7 @@ import * as I from 'Interface';
 import Filter from 'Model/filter';
 import Sort from 'Model/sort';
 import Dataview from 'Lib/dataview';
-import { calendarQueryOptions, moveGroupValues, dayKey, parseWeekTarget, weekTarget } from './week';
+import { calendarQueryOptions, moveGroupValues, dayKey, parseWeekTarget, weekTarget, monthTarget, parseMonthTarget } from './week';
 
 describe('calendar query preparation', () => {
 	it('maps status, assignee, nested filters and sort without changing the observable view settings', () => {
@@ -61,6 +61,16 @@ describe('weekly calendar drag targets', () => {
 		expect(parseWeekTarget('other', weekTarget(scope, day))).toBeNull();
 		expect(parseWeekTarget(scope, 'empty-2026-12-31')).toBeNull();
 		expect(parseWeekTarget(scope, '%ZZ')).toBeNull();
+	});
+});
+
+describe('monthly calendar drag targets', () => {
+	it('carries the destination subscription and rejects other calendar appearances', () => {
+		const day = { y: 2026, m: 12, d: 31 };
+		const target = monthTarget('root:block-1', day, 'object', 'destination-sub');
+		expect(parseMonthTarget('root:block-1', target)).toEqual({ day, lane: '', record: 'object', subscriptionId: 'destination-sub' });
+		expect(parseMonthTarget('root:block-2', target)).toBeNull();
+		expect(parseWeekTarget('root:block-1', target)).toBeNull();
 	});
 });
 

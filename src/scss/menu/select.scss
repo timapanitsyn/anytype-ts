@@ -47,6 +47,7 @@
 	}
 
 	.menu.menuSelect.skip { width: var(--menu-width-value); }
+	.menu.menuSelect.groupLinkActions { width: 156px; }
 	.menu.menuSelect.skip {
 		.name { margin: 0px; width: calc(100% - 24px); @include text-overflow-nw; }
 	}

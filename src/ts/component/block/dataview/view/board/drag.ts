@@ -10,9 +10,28 @@ export function weekSelectionId (blockId: string, targetId: string, recordId: st
 	return `week:${blockId}:${targetId}:${recordId}`;
 };
 
+export function inlineSelectionId (blockId: string, recordId: string): string {
+	return `inline:${blockId}:${recordId}`;
+};
+
 export function getSelectionObjectId (id: string): string {
 	const parts = id.split(':');
+	if (parts.length == 3 && parts[0] == 'inline') {
+		return parts[2];
+	};
 	return parts.length == 4 && [ 'board', 'week' ].includes(parts[0]) ? parts[3] : id;
+};
+
+export function getContextRecordInstances (clicked: string, selected: string[], recordIds: string[]): string[] {
+	if (!recordIds.includes(getSelectionObjectId(clicked))) return [];
+	if (!selected.includes(clicked)) return [ clicked ];
+	const parts = clicked.split(':');
+	const scope = parts[0] == 'board' && parts.length == 4 ? parts.slice(0, 3) :
+		([ 'week', 'inline' ].includes(parts[0]) ? parts.slice(0, 2) : []);
+	const prefix = scope.length ? scope.join(':') + ':' : '';
+	const available = new Set(recordIds);
+	return selected.filter(instance => (prefix ? instance.startsWith(prefix) : getSelectionObjectId(instance) == instance) &&
+		available.has(getSelectionObjectId(instance)));
 };
 
 export function getBoardSelection (id: string) {

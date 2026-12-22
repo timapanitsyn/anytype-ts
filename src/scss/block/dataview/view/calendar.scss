@@ -55,6 +55,8 @@
 			}
 
 			.items { flex-grow: 1; }
+			&:not(.calendarWeek) .items { display: flex; flex-direction: column; min-height: 0px; }
+			&:not(.calendarWeek) .items > .targetBot { flex: 1; height: auto; min-height: 12px; }
 
 			.record { 
 				display: flex; flex-direction: row; align-items: center; gap: 0px 4px; @include text-small; margin: 0px 0px 2px 0px; 

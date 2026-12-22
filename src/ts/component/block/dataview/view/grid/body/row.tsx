@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { DropTarget, Icon, SelectionTarget } from 'Component';
 import Cell from './cell';
 import * as I from 'Interface';
+import { inlineSelectionId } from '../../board/drag';
 
 interface Props extends I.ViewComponent {
 	style?: any;
@@ -97,9 +98,9 @@ const BodyRow = forwardRef<{}, Props>((props, ref) => {
 
 	if (isInline) {
 		content = (
-			<div style={{ gridTemplateColumns: str, display: 'grid' }}>
+			<SelectionTarget id={inlineSelectionId(block.id, record.id)} type={I.SelectType.Record} style={{ gridTemplateColumns: str, display: 'grid' }}>
 				{content}
-			</div>
+			</SelectionTarget>
 		);
 	} else {
 		content = (

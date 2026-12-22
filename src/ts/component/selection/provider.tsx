@@ -25,6 +25,7 @@ interface TextSelectionState {
 interface SelectionRefProps {
 	get(type: I.SelectType): string[];
 	getRecordInstances(): string[];
+	setRecordInstances(ids: string[]): void;
 	getForClick(id: string, withChildren: boolean, save: boolean): string[];
 	set(type: I.SelectType, ids: string[]): void;
 	clear(): void;
@@ -66,6 +67,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	const rectRef = useRef(null);
 	const allowRect = useRef(false);
 	const target = useRef(null);
+	const inlineScope = useRef<HTMLElement | null>(null);
 	const contextMenuHandler = useRef<ContextMenuHandler | null>(null);
 
 	const mouseEvents = useRef<[string, EventListener][]>([]);
@@ -158,7 +160,20 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 			clearTextSelection();
 		};
 
-		const targetValue = (e.target as HTMLElement).closest('.value');
+		const mouseTarget = e.target as HTMLElement;
+		inlineScope.current = mouseTarget.closest<HTMLElement>('.block.blockDataview.isInline');
+		// In an embedded view, native inputs and the view header keep their normal interactions.
+		// A marquee starts only within the record area and is local to that view.
+		if (inlineScope.current && (!mouseTarget.closest('.viewContent') ||
+			mouseTarget.closest('input, textarea, select, button, [contenteditable="true"]'))) {
+			if (!keyboard.isSelectionClearDisabled) {
+				clear();
+			};
+			inlineScope.current = null;
+			return;
+		};
+
+		const targetValue = inlineScope.current ? null : mouseTarget.closest('.value');
 		const targetBlock = targetValue?.closest('.block');
 
 		textAnchorId.current = (targetBlock && targetValue?.closest('.blocks')) ? String(targetBlock.getAttribute('data-id') || '') : '';
@@ -189,9 +204,18 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 		};
 
 		initNodes();
-		target.current = (e.target as HTMLElement).closest('.selectionTarget');
+		target.current = getMouseTarget(mouseTarget);
+		if (inlineScope.current) {
+			// Modifier selection cannot carry selected editor blocks or records from another view.
+			const available = new Set(nodes.current.map(it => it.id));
+			ids.current.set(I.SelectType.Block, []);
+			ids.current.set(I.SelectType.Record, get(I.SelectType.Record).filter(id => available.has(id)));
+			idsOnStart.current = new Map(ids.current);
+			renderSelection();
+			allowRect.current = true;
+		};
 
-		if (e.shiftKey && focused) {
+		if (e.shiftKey && focused && !inlineScope.current) {
 			const type = target.current?.getAttribute('data-type') as I.SelectType;
 			const id = target.current?.getAttribute('data-id');
 			const ids = get(type);
@@ -212,13 +236,24 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 		U.Dom.addEvents(window, mouseEvents.current);
 	};
 
+	const getMouseTarget = (element: HTMLElement) => {
+		const el = element?.closest?.('.selectionTarget');
+		if (el?.closest('.block.blockDataview.isInline') &&
+			(el.getAttribute('data-type') != I.SelectType.Record)) {
+			return null;
+		};
+		return el;
+	};
+
 	const initNodes = () => {
 		const container = getPageContainer();
 		if (!container) {
 			return;
 		};
 
-		const list = U.Dom.selectAll('.selectionTarget', container);
+		const list = U.Dom.selectAll('.selectionTarget', inlineScope.current || container);
+		nodes.current = [];
+		cacheNodeMap.current.clear();
 
 		list.forEach((el: Element) => {
 			const id = el.getAttribute('data-id');
@@ -227,6 +262,10 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 			};
 
 			const type = el.getAttribute('data-type');
+			const inline = el.closest('.block.blockDataview.isInline');
+			if (inlineScope.current ? (inline != inlineScope.current || type != I.SelectType.Record) : inline) {
+				return;
+			};
 			const node = { id, type, obj: el };
 
 			nodes.current.push(node);
@@ -295,6 +334,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 			initNodes();
 			startTop.current = st;
 		} else {
+			cacheNodeMap.current.clear();
 			nodes.current.forEach(it => cacheNode(it));
 		};
 
@@ -320,7 +360,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 				};
 			} else {
 				if (keyboard.isCmd(e)) {
-					const t = (e.target as HTMLElement).closest('.selectionTarget');
+					const t = getMouseTarget(e.target as HTMLElement);
 					const type = t?.getAttribute('data-type') as I.SelectType;
 					const startRecordIds = idsOnStart.current.get(I.SelectType.Record) || [];
 
@@ -331,11 +371,11 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 				
 				const rootId = keyboard.getRootId();
 				const currentIds = get(I.SelectType.Block, false);
-				const target = (e.target as HTMLElement).closest('.selectionTarget') as HTMLElement;
+				const target = getMouseTarget(e.target as HTMLElement);
 				const id = target?.getAttribute('data-id');
 				const type = target?.getAttribute('data-type') as I.SelectType;
 
-				if (target && e.shiftKey && (type == I.SelectType.Block)) {
+				if (!inlineScope.current && target && e.shiftKey && (type == I.SelectType.Block)) {
 					const first = (currentIds.length && currentIds[0]) ? currentIds[0] : focusedId.current;
 
 					if (first && id && (first !== id)) {
@@ -348,7 +388,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 							const end = Math.max(idxStart, idxEnd);
 							const slice = list.slice(start, end + 1).
 								map(it => new M.Block(it)).
-								filter(it => it.isSelectable()).
+								filter(it => it.isSelectable() && !it.isDataview()).
 								map(it => it.id);
 
 							set(type, slice);
@@ -941,6 +981,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 		containerOffset.current = null;
 		allowRect.current = false;
 		target.current = null;
+		inlineScope.current = null;
 	};
 
 	const set = (type: I.SelectType, list: string[]) => {
@@ -1196,6 +1237,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	useImperativeHandle(ref, () => ({
 		get: getObjectSelection,
 		getRecordInstances: () => get(I.SelectType.Record),
+		setRecordInstances: ids => set(I.SelectType.Record, ids),
 		getForClick,
 		set: setObjectSelection,
 		clear,

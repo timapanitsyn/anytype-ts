@@ -45,10 +45,22 @@ export function weekTarget (scope: string, day: Day, lane = '', record = '', sub
 	return [ 'calendarWeek', scope, dayKey(day), lane, record, subscriptionId ].map(encodeURIComponent).join('~');
 };
 
+export function monthTarget (scope: string, day: Day, record = '', subscriptionId = '') {
+	return [ 'calendarMonth', scope, dayKey(day), '', record, subscriptionId ].map(encodeURIComponent).join('~');
+};
+
+export function parseMonthTarget (scope: string, target: string) {
+	return parseCalendarTarget('calendarMonth', scope, target);
+};
+
 export function parseWeekTarget (scope: string, target: string) {
+	return parseCalendarTarget('calendarWeek', scope, target);
+};
+
+function parseCalendarTarget (expectedType: string, scope: string, target: string) {
 	try {
 		const [ type, targetScope, date, lane, record, subscriptionId ] = target.split('~').map(decodeURIComponent);
-		if (type != 'calendarWeek' || targetScope != scope || !/^\d{1,4}-\d{1,2}-\d{1,2}$/.test(date)) {
+		if (type != expectedType || targetScope != scope || !/^\d{1,4}-\d{1,2}-\d{1,2}$/.test(date)) {
 			return null;
 		};
 		const [ y, m, d ] = date.split('-').map(Number);

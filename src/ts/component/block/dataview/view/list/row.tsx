@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useRef, useState, useImperativeHandle, Mo
 import { motion, AnimatePresence } from 'motion/react';
 import { Cell, DropTarget, Icon, IconObject, SelectionTarget } from 'Component';
 import * as I from 'Interface';
+import { inlineSelectionId } from '../board/drag';
 
 interface Props extends I.ViewComponent {
 	style?: any;
@@ -227,6 +228,10 @@ const ListRow = forwardRef<I.RowRef, Props>((props, ref) => {
 				</div>
 			</div>
 		);
+	};
+
+	if (isInline) {
+		content = <SelectionTarget id={inlineSelectionId(block.id, record.id)} type={I.SelectType.Record} style={{ padding: 0 }}>{content}</SelectionTarget>;
 	};
 
 	if (!isInline) {
