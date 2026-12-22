@@ -204,7 +204,8 @@ function recordElement(record) {
   const row = el('div', 'record');
   row.dataset.recordId = record.id;
   row.draggable = canMove();
-  row.title = canMove() ? 'Drag to move to another due date' : dateProperties[config().dateProperty].name + ' is read-only';
+  const dragHint = effectiveGroup() === 'none' ? 'Drag to another due date' : 'Drag to another due date or ' + groupNames[effectiveGroup()].toLowerCase();
+  row.title = canMove() ? dragHint : dateProperties[config().dateProperty].name + ' is read-only';
   row.addEventListener('dragstart', event => {
     if (!canMove()) { event.preventDefault(); return; }
     draggedRecord = record;
@@ -237,7 +238,7 @@ function recordElement(record) {
     const next = prompt('Object name', record.title);
     if (next !== null && next.trim()) { record.title = next.trim(); render(); closeMenus(); }
   });
-  name.title = record.title + (canMove() ? ' · Drag to another due date' : ' · ' + dateProperties[config().dateProperty].name + ' is read-only');
+  name.title = record.title + ' · ' + row.title;
   title.append(name);
   if (weekly) {
     const properties = el('div', 'card-properties');
@@ -265,9 +266,8 @@ function clearDrag() {
   draggedRecord = null;
   $$('.isDragging, .drop-over').forEach(node => node.classList.remove('isDragging', 'drop-over'));
 }
-function canDropOn(group) {
-  const grouping = effectiveGroup();
-  return canMove() && draggedRecord && (grouping === 'none' || draggedRecord[grouping] === group.id);
+function canDrop() {
+  return canMove() && draggedRecord;
 }
 function dayElement(date, group, index) {
   let className = 'day c' + ((date.getDay() + 6) % 7 + 1);
@@ -297,7 +297,7 @@ function dayElement(date, group, index) {
   }
   day.addEventListener('dblclick', event => { if (!event.target.closest('button')) addRecord(date, group); });
   day.addEventListener('dragover', event => {
-    if (!canDropOn(group)) {
+    if (!canDrop()) {
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
       return;
     }
@@ -310,9 +310,11 @@ function dayElement(date, group, index) {
     if (!day.contains(event.relatedTarget)) day.classList.remove('drop-over');
   });
   day.addEventListener('drop', event => {
-    if (!canDropOn(group)) { clearDrag(); return; }
+    if (!canDrop()) { clearDrag(); return; }
     event.preventDefault();
     draggedRecord.date = dateKey(date);
+    const grouping = effectiveGroup();
+    if (grouping !== 'none') draggedRecord[grouping] = group.id;
     clearDrag();
     closeMenus();
     render();

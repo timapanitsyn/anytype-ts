@@ -64,13 +64,13 @@ h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; let
 .dateSelect .btn:hover { background: var(--color-shape-highlight-medium); }
 .dateSelect .arrow { width: 24px; height: 24px; }
 .dateSelect .arrow.right { transform: rotate(180deg); }
-.viewCalendar .table { display: flex; flex-flow: column; border-left: 1px solid var(--color-shape-secondary); }
+.viewCalendar .table { display: flex; flex-flow: column; }
 .viewCalendar .table > .head, .viewCalendar .body { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
 .viewCalendar .table > .head .item { font-size: 12px; line-height: 18px; letter-spacing: 0; text-align: right; padding: 2px 10px; border-right: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); }
-.viewCalendar .body { border-bottom: 1px solid var(--color-shape-secondary); }
 .day { display: flex; flex-flow: column; text-align: left; vertical-align: top; border-right: 1px solid var(--color-shape-secondary); border-top: 1px solid var(--color-shape-secondary); padding: 6px 4px; height: 136px; position: relative; }
+.viewCalendar .table > .head .item:last-child, .day.c7 { border-right: 0; }
 .week .day { height: auto; min-height: 280px; }
-.group-label { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; height: 38px; padding: 7px 10px; font-size: 14px; font-weight: 600; border-right: 1px solid var(--color-shape-secondary); border-top: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); }
+.group-label { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; height: 38px; padding: 7px 10px; font-size: 14px; font-weight: 600; border-top: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); }
 .group-label:first-child { border-top: 0; }
 .grouped.week .day { min-height: 94px; padding-bottom: 6px; }
 .grouped.week .day .head { position: absolute; top: 4px; right: 4px; z-index: 1; }
