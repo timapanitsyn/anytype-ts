@@ -1,5 +1,5 @@
 import React, { forwardRef, useRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
-import { IconObject, ObjectName, Icon, DropTarget } from 'Component';
+import { IconObject, ObjectName, Icon, DropTarget, LoadMore } from 'Component';
 import * as I from 'Interface';
 import WeekCard from './weekCard';
 import { calendarQueryOptions, canWrite, dayKey, dropTimestamp, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget } from './week';
@@ -283,11 +283,12 @@ const CalendarItem = forwardRef<Ref, Props>((props, ref) => {
 
 	let more = null;
 	if (total > limit) {
-		const label = U.String.sprintf(translate('commonCountMore'), total - limit, translate('commonMore'), U.Common.plural(total, translate('pluralObject')).toLowerCase());
 		more = week ? (
-			<button type="button" className="record more" onClick={onMore} onDoubleClick={e => e.stopPropagation()}>{label}</button>
+			<div className="weekLoadMore" onDoubleClick={e => e.stopPropagation()}>
+				<LoadMore limit={WEEK_INCREMENT} loaded={Math.min(items.length, limit)} total={total} onClick={onMore} />
+			</div>
 		) : (
-			<div className="record more" onClick={onMore}>{label}</div>
+			<div className="record more" onClick={onMore}>{U.String.sprintf(translate('commonCountMore'), total - limit, translate('commonMore'), U.Common.plural(total - limit, translate('pluralObject')).toLowerCase())}</div>
 		);
 	};
 

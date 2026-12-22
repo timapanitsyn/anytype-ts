@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
-import { Cell, DropTarget, Icon, IconObject, ObjectName } from 'Component';
+import { Cell, DropTarget, Icon, IconObject, LoadMore, ObjectName } from 'Component';
 import * as I from 'Interface';
 import WeekCard from './weekCard';
 import { calendarQueryOptions, canWrite, dayKey, dropTimestamp, moveGroupValues, parseWeekTarget, previewLimit, weekKeys, weekScope, weekTarget, WEEK_LIMIT, WEEK_MAX } from './week';
@@ -209,10 +209,12 @@ const GroupedWeek = forwardRef<I.ViewRef, Props>((props, ref) => {
 									{items.slice(0, limit).map(record => <WeekCard {...props} key={record.id} record={record} subId={subId}
 										targetId={weekTarget(scope, day, lane.value, record.id)} colorRelationKey={colorRelationKey} canDrag={canDrag}
 										onWeekDragStart={(e, record, node) => onDragStart(e, record, node, day, lane)} />)}
-									{items.length > limit && <button className="record more" onClick={e => {
-										e.stopPropagation();
-										setExpanded(prev => ({ ...prev, [cellId]: limit + CELL_INCREMENT }));
-									}}>{complete ? U.String.sprintf(translate('commonCountMore'), items.length - limit, translate('commonMore'), U.Common.plural(items.length, translate('pluralObject')).toLowerCase()) : translate('blockDataviewCalendarLoadMore')}</button>}
+									{items.length > limit && <div className="weekLoadMore" onDoubleClick={e => e.stopPropagation()}>
+										<LoadMore limit={CELL_INCREMENT} loaded={limit} total={items.length} onClick={e => {
+											e.stopPropagation();
+											setExpanded(prev => ({ ...prev, [cellId]: limit + CELL_INCREMENT }));
+										}} />
+									</div>}
 									{canDrag && <DropTarget rootId={rootId} id={cellId} className="weekEmptyTarget" isTargetBottom={true} dropType={I.DropType.Record} viewType={view.type} />}
 								</div>
 							</div>;

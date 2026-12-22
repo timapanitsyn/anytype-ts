@@ -135,8 +135,8 @@
 				.cellContent.c-select .tagItem { @include text-small; margin-bottom: 0px; max-width: 100%; }
 				.cellContent.c-object .over, .cellContent.c-file .over { height: 20px; display: flex; }
 			}
-			.record.more { cursor: pointer; text-align: left; width: 100%; }
-			button.record.more, .weekNotice button { border: 0px; background: none; font: inherit; color: var(--color-text-secondary); }
+			.weekLoadMore .loadMore { cursor: pointer; margin-bottom: 8px; position: relative; z-index: 1; }
+			.weekNotice button { border: 0px; background: none; font: inherit; color: var(--color-text-secondary); }
 			.weekGroups { display: flex; flex-flow: column; flex: 1 0 auto; }
 			.weekGroup { display: flex; flex-flow: column; }
 			.weekGroup:last-of-type { flex: 1 0 auto; }
