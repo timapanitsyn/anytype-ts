@@ -27,12 +27,18 @@ const groups = {
   ]
 };
 const groupNames = {none: 'None', assignee: 'Assignee', status: 'Status'};
+const dateProperties = {
+  date: {name: 'Due date', writable: true},
+  createdDate: {name: 'Creation date', writable: false},
+  lastModifiedDate: {name: 'Last modified date', writable: false},
+  lastOpenedDate: {name: 'Last opened date', writable: false}
+};
 const propertyRows = [
   {id: 'name', name: 'Name'},
   {id: 'status', name: 'Status'},
   {id: 'priority', name: 'Priority'},
   {id: 'assignee', name: 'Assignee'},
-  {id: 'date', name: 'Date'},
+  {id: 'date', name: 'Due date'},
   {id: 'description', name: 'Description'}
 ];
 const defaultProperties = ['status', 'priority', 'assignee'];
@@ -47,6 +53,7 @@ const state = Object.fromEntries(views.map(view => {
   try { stored = JSON.parse(localStorage.getItem('calendar-week-preview.' + view) || '{}'); } catch {}
   return [view, {display: stored.display === 'week' ? 'week' : 'month',
     group: groups[stored.group] ? stored.group : 'none', hideIcon: !!stored.hideIcon,
+    dateProperty: Object.hasOwn(dateProperties, stored.dateProperty) ? stored.dateProperty : 'date',
     properties: Array.isArray(stored.properties) ? stored.properties.filter(id => propertyRows.some(row => row.id === id && id !== 'name')) : [...defaultProperties]}];
 }));
 let view = views[0];
@@ -56,6 +63,7 @@ let search = '';
 let sortNames = false;
 let hideDone = false;
 let dayPopup = null;
+let draggedRecord = null;
 let recordId = 0;
 const assignments = ['alex', 'sam', 'jordan', 'alex', 'unassigned', 'sam'];
 const statuses = ['progress', 'todo', 'done', 'todo', 'progress', 'todo'];
@@ -96,12 +104,17 @@ for (const [offset, ...titles] of seed) {
     const assignee = assignments[(index + Math.abs(offset)) % assignments.length];
     const status = statuses[(index + Math.abs(offset) * 2) % statuses.length];
     records.push({id: ++recordId, date: dateKey(addDays(today, offset)), title, assignee, status,
+      createdDate: dateKey(addDays(today, offset - 2 - (index % 2))),
+      lastModifiedDate: dateKey(addDays(today, offset - (index % 2))),
+      lastOpenedDate: dateKey(addDays(today, offset + (index % 3) - 1)),
       priority: priorities[(index + Math.abs(offset)) % priorities.length].name,
       description: descriptions[(index + Math.abs(offset)) % descriptions.length]});
   }
 }
 
 function config() { return state[view]; }
+function canMove() { return dateProperties[config().dateProperty].writable; }
+function canCreateOn(date) { return canMove() || sameDate(date,today); }
 function effectiveGroup() { return config().display === 'week' ? config().group : 'none'; }
 function persist() {
   try { localStorage.setItem('calendar-week-preview.' + view, JSON.stringify(config())); } catch {}
@@ -136,7 +149,7 @@ function recordsFor(date, group) {
   const key = dateKey(date);
   const groupKey = effectiveGroup();
   const visible = records.filter(record =>
-    record.date === key &&
+    record[config().dateProperty] === key &&
     (groupKey === 'none' || record[groupKey] === group.id) &&
     (!hideDone || record.status !== 'done') &&
     record.title.toLowerCase().includes(search.toLowerCase()));
@@ -189,6 +202,17 @@ function propertyValue(record, key) {
 }
 function recordElement(record) {
   const row = el('div', 'record');
+  row.dataset.recordId = record.id;
+  row.draggable = canMove();
+  row.title = canMove() ? 'Drag to move to another due date' : dateProperties[config().dateProperty].name + ' is read-only';
+  row.addEventListener('dragstart', event => {
+    if (!canMove()) { event.preventDefault(); return; }
+    draggedRecord = record;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(record.id));
+    row.classList.add('isDragging');
+  });
+  row.addEventListener('dragend', clearDrag);
   const weekly = config().display === 'week';
   let title = row;
   if (weekly) {
@@ -213,7 +237,7 @@ function recordElement(record) {
     const next = prompt('Object name', record.title);
     if (next !== null && next.trim()) { record.title = next.trim(); render(); closeMenus(); }
   });
-  name.title = record.title;
+  name.title = record.title + (canMove() ? ' · Drag to another due date' : ' · ' + dateProperties[config().dateProperty].name + ' is read-only');
   title.append(name);
   if (weekly) {
     const properties = el('div', 'card-properties');
@@ -227,14 +251,23 @@ function recordElement(record) {
   return row;
 }
 function addRecord(date, group = {id: 'all'}) {
+  if (!canCreateOn(date)) return;
   const title = prompt('New object');
   if (!title || !title.trim()) return;
   const record = {id: ++recordId, date: dateKey(date), title: title.trim(), assignee: 'unassigned', status: 'todo',
-    priority: 'Medium', description: ''};
+    priority: 'Medium', description: '', createdDate: dateKey(today), lastModifiedDate: dateKey(today), lastOpenedDate: dateKey(today)};
   if (effectiveGroup() !== 'none' && group.id !== 'all') record[effectiveGroup()] = group.id;
   records.push(record);
   closeMenus();
   render();
+}
+function clearDrag() {
+  draggedRecord = null;
+  $$('.isDragging, .drop-over').forEach(node => node.classList.remove('isDragging', 'drop-over'));
+}
+function canDropOn(group) {
+  const grouping = effectiveGroup();
+  return canMove() && draggedRecord && (grouping === 'none' || draggedRecord[grouping] === group.id);
 }
 function dayElement(date, group, index) {
   let className = 'day c' + ((date.getDay() + 6) % 7 + 1);
@@ -248,7 +281,7 @@ function dayElement(date, group, index) {
   const head = el('div', 'head');
   const add = iconButton('plus', 'icon plus', () => addRecord(date, group), 'New object on ' + dateKey(date));
   add.title = 'New object';
-  head.append(add);
+  if (canCreateOn(date)) head.append(add);
   if (effectiveGroup() === 'none') {
     const number = button('number', '', () => openDay(date, group, day), 'Open ' + dateKey(date));
     number.append(el('span', 'inner', String(date.getDate())));
@@ -263,6 +296,27 @@ function dayElement(date, group, index) {
     items.append(button('record more', remaining + ' more object' + (remaining === 1 ? '' : 's'), () => openDay(date, group, day)));
   }
   day.addEventListener('dblclick', event => { if (!event.target.closest('button')) addRecord(date, group); });
+  day.addEventListener('dragover', event => {
+    if (!canDropOn(group)) {
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    $$('.drop-over').filter(item => item !== day).forEach(item => item.classList.remove('drop-over'));
+    day.classList.add('drop-over');
+  });
+  day.addEventListener('dragleave', event => {
+    if (!day.contains(event.relatedTarget)) day.classList.remove('drop-over');
+  });
+  day.addEventListener('drop', event => {
+    if (!canDropOn(group)) { clearDrag(); return; }
+    event.preventDefault();
+    draggedRecord.date = dateKey(date);
+    clearDrag();
+    closeMenus();
+    render();
+  });
   day.append(head,items);
   return day;
 }
@@ -295,6 +349,11 @@ function render() {
   $('#yearSelector').value = cursor.getFullYear();
   $('#weekRange').textContent = weekly ? formatWeekRange(start,end) : '';
   $('#weekRange').hidden = !weekly;
+  const readOnlyDate = $('#readOnlyDate');
+  readOnlyDate.hidden = canMove();
+  readOnlyDate.textContent = dateProperties[config().dateProperty].name + ' · Read-only';
+  readOnlyDate.title = 'This system property cannot be changed by dragging objects to another date.';
+  $('#calendar').classList.toggle('read-only-date', !canMove());
   for (const group of groups[effectiveGroup()]) {
     if (grouped) body.append(groupLabel(group));
     for (let date = start, index = 0; date <= end; date = addDays(date,1), index++) {
@@ -368,7 +427,7 @@ function openSettings(stage = 'settings') {
     const section = el('div','section');
     section.append(menuItem('Layout','Calendar',() => openSettings('layout')));
     const visibleProperties = ['Name', ...propertyRows.filter(row => config().properties.includes(row.id)).map(row => row.name)];
-    const caption = config().display === 'week' ? visibleProperties.slice(0,2).join(', ') + (visibleProperties.length > 2 ? ' +' + (visibleProperties.length-2) : '') : 'Name, Date';
+    const caption = config().display === 'week' ? visibleProperties.slice(0,2).join(', ') + (visibleProperties.length > 2 ? ' +' + (visibleProperties.length-2) : '') : 'Name, Due date';
     const propertyOption = menuItem('Properties',caption,() => openSettings('properties'));
     propertyOption.id = 'propertiesOption';
     section.append(propertyOption);
@@ -426,7 +485,27 @@ function openSettings(stage = 'settings') {
     }
     panel.append(layouts);
     const section = el('div','section');
-    section.append(menuItem('Date Property','Date',() => openOptions('Date Property',section.firstChild,[['Date','Date']],'Date',()=>{})));
+    const dateOption = menuItem('Date Property',dateProperties[config().dateProperty].name,() => {
+      openOptions('Date Property',dateOption,Object.entries(dateProperties).map(([id,property]) => [id,property.name]),config().dateProperty,value => {
+        config().dateProperty = value;
+        clearDrag();
+        persist();
+        render();
+        openSettings('layout');
+      });
+      $$('#optionMenu .item').forEach(item => {
+        const key = item.dataset.optionId;
+        const property = dateProperties[key];
+        if (!property.writable) {
+          const label = el('span','readonly-caption','Read-only');
+          item.insertBefore(label,item.lastChild);
+          item.title = property.name + ' is a system date and cannot be edited by dragging';
+        }
+      });
+    });
+    dateOption.id = 'datePropertyOption';
+    dateOption.title = canMove() ? 'Objects can be moved to another day' : 'The selected system date is read-only';
+    section.append(dateOption);
     const display = menuItem('Display',config().display === 'week' ? 'Week' : 'Month',() => {
       openOptions('Display',display,[['month','Month'],['week','Week']],config().display,value => {
         config().display = value; persist(); render(); openSettings('layout');
@@ -459,13 +538,16 @@ function openOptions(title, anchor, options, value, select) {
   panel.setAttribute('aria-label', title);
   options.forEach(([id,label]) => {
     const item = button('item','',() => select(id));
+    item.dataset.optionId = id;
     item.append(el('span','name',label));
     item.append(el('span','check',id === value ? '✓' : ''));
     item.setAttribute('aria-pressed',String(id === value));
     panel.append(item);
   });
   const bounds = anchor.getBoundingClientRect();
-  placeMenu(panel,bounds.top, bounds.left > 232 ? bounds.left - 232 : bounds.right + 4);
+  panel.hidden = false;
+  const width = panel.offsetWidth + 8;
+  placeMenu(panel,bounds.top, bounds.left > width ? bounds.left - width : bounds.right + 4);
 }
 function openFilter(anchor) {
   openOptions('Filter',anchor,[['all','All objects'],['open','Incomplete tasks']],hideDone ? 'open' : 'all',value => {
@@ -487,7 +569,7 @@ function openDay(date, group, anchor) {
   const visible = recordsFor(date,group);
   visible.forEach(record => items.append(recordElement(record)));
   panel.append(items);
-  panel.append(button('new-object','+ New object',()=>addRecord(date,group)));
+  if (canCreateOn(date)) panel.append(button('new-object','+ New object',()=>addRecord(date,group)));
   const rect = day.getBoundingClientRect();
   panel.style.width = Math.max(140,rect.width + 8) + 'px';
   placeMenu(panel,rect.top-4,rect.left-4);
@@ -507,7 +589,7 @@ $('#searchButton').onclick = () => { $('.search-wrap').hidden = !$('.search-wrap
 $('#searchInput').oninput = event => {search=event.target.value; render();};
 $('#filterButton').onclick = () => {closeMenus(); openFilter($('#filterButton'));};
 $('#sortButton').onclick = () => {closeMenus(); openSort($('#sortButton'));};
-$('#newRecord').onclick = $('#newRecordArrow').onclick = () => addRecord(cursor);
+$('#newRecord').onclick = $('#newRecordArrow').onclick = () => addRecord(canMove() ? cursor : today);
 $$('.viewItem').forEach(item => item.addEventListener('click',() => {view=item.dataset.view; closeMenus(); render();}));
 document.addEventListener('pointerdown',event => {
   if (!event.target.closest('.menu, .day, #settingsButton, #sortButton, #filterButton')) closeMenus();
@@ -520,9 +602,14 @@ document.addEventListener('keydown',event => {
 });
 if (params.get('mode') === 'week' || params.get('mode') === 'month') config().display = params.get('mode');
 if (groups[params.get('group')]) config().group = params.get('group');
+if (Object.hasOwn(dateProperties, params.get('dateProperty'))) config().dateProperty = params.get('dateProperty');
 render();
 if (params.get('menu') === 'display' || params.get('menu') === 'group') {
   openSettings('layout');
   $(params.get('menu') === 'display' ? '#displayOption' : '#groupOption').click();
 }
 if (params.get('menu') === 'properties') openSettings('properties');
+if (params.get('menu') === 'date') {
+  openSettings('layout');
+  $('#datePropertyOption').click();
+}

@@ -59,6 +59,7 @@ h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; let
 .dateSelect .select:hover { background: var(--color-shape-highlight-medium); }
 .dateSelect option { background: var(--color-bg-primary); color: var(--color-text-primary); }
 .weekRange { margin-left: 8px; color: var(--color-text-secondary); font-size: 14px; line-height: 22px; letter-spacing: -.12px; font-weight: 400; }
+.readOnlyDate { margin-left: 8px; color: var(--color-text-secondary); font-size: 12px; line-height: 18px; letter-spacing: 0; font-weight: 400; }
 .dateSelect .btn { padding: 2px 4px; line-height: 20px; border-radius: 4px; }
 .dateSelect .btn:hover { background: var(--color-shape-highlight-medium); }
 .dateSelect .arrow { width: 24px; height: 24px; }
@@ -99,6 +100,9 @@ h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; let
 .day .items { flex-grow: 1; min-height: 0; overflow: hidden; }
 .record { display: flex; flex-direction: row; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; letter-spacing: 0; margin-bottom: 2px; padding: 0 4px; border-radius: 4px; min-width: 0; }
 .record:hover { background: var(--color-shape-highlight-medium); }
+.record[draggable=true], .record[draggable=true] .name { cursor: grab; }
+.record.isDragging { opacity: .35; cursor: grabbing; }
+.day.drop-over { outline: 1px solid var(--color-system-accent-100); outline-offset: -1px; background-color: var(--color-shape-highlight-medium); }
 .record .name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .record .task { width: 16px; height: 16px; flex-shrink: 0; display: inline-flex; align-items: center; }
 .task svg { width: 16px; height: 16px; color: var(--color-text-secondary); }
@@ -164,6 +168,8 @@ h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; let
 .properties-list .item .switch { margin-left: auto; flex-shrink: 0; }
 .sub-menu { width: 224px; z-index: 21; }
 .sub-menu .check { font-size: 15px; color: var(--color-control-accent); width: 20px; text-align: center; }
+.sub-menu[aria-label="Date Property"] { width: 278px; }
+.sub-menu .readonly-caption { color: var(--color-text-secondary); font-size: 11px; }
 .day-menu { padding: 8px 4px 0; z-index: 22; }
 .day-menu .day-title { text-align: right; padding: 0 8px; font-size: 16px; line-height: 24px; }
 .day-menu .records { max-height: 250px; overflow-y: auto; padding: 4px 0; }
