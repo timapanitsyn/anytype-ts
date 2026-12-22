@@ -1,0 +1,81 @@
+@import "~scss/_mixins";
+
+.menus {
+	.menu.menuDiscussions { width: min(420px, calc(100vw - 24px)); }
+	.menu.menuDiscussions {
+		> .content { max-height: none; padding: 0px; overflow: hidden; }
+		.discussionInbox { display: flex; flex-direction: column; outline: none; }
+		.inboxHead { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 16px; flex-shrink: 0; }
+		.inboxTitle { font-size: 15px; font-weight: 600; }
+		.inboxHead .actions { display: flex; align-items: center; gap: 4px; }
+		.inboxToolButton { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: none; padding: 0px; cursor: pointer; color: var(--color-icon); }
+		.inboxFilterButton .icon.on { color: var(--color-system-accent-100); }
+		.inboxFilterButton .icon.on:hover { background-color: var(--color-system-selection) !important; }
+		.inboxToolButton:disabled { cursor: default; }
+		.inboxToolButton:disabled .icon { color: var(--color-text-tertiary); background: none !important; }
+		.inboxSearch { color: var(--color-text-primary); padding: 0px; flex-shrink: 0; }
+		.inboxSearch {
+			.inner { width: auto; height: 28px; padding: 0px 4px; gap: 0px; background: none; }
+			.inner:hover { background-color: var(--color-shape-highlight-medium); }
+			.filterInputWrap { overflow: hidden; width: 0px; transition: width 0.2s $easeInQuint; }
+			.icon.commonClear { display: none; }
+			&.isActive {
+				.inner { background-color: var(--color-shape-highlight-medium); }
+				.filterInputWrap { width: 120px; }
+				.icon.commonClear { display: flex; opacity: 1; }
+			}
+		}
+		.inboxTabs { display: flex; gap: 16px; padding: 0px 16px; border-bottom: 1px solid var(--color-shape-secondary); flex-shrink: 0; }
+		.inboxTabs button { background: none; color: var(--color-text-secondary); font: inherit; font-weight: 500; padding: 7px 0px 8px; border-bottom: 1px solid transparent; white-space: nowrap; cursor: pointer; }
+		.inboxTabs button.active { color: var(--color-text-primary); border-bottom-color: var(--color-text-primary); }
+		.inboxHistoryStatus { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--color-shape-secondary); flex-shrink: 0; color: var(--color-text-secondary); font-size: 12px; }
+		.inboxHistoryStatus .button { flex-shrink: 0; }
+		.inboxListHost { min-height: 0px; flex: 0 1 auto; overflow: hidden; }
+		.inboxList { overflow-x: hidden; overflow-y: auto; overflow-anchor: none; outline: none; }
+		.inboxVirtualItem { display: flow-root; }
+		.inboxVirtualItem.groupEnd { border-bottom: 1px solid var(--color-shape-secondary); }
+		.inboxRow { position: relative; padding: 13px 15px 13px 16px; cursor: pointer; }
+		.inboxVirtualItem.sibling .inboxRow { border-top: 1px solid var(--color-shape-secondary); }
+		.inboxRow:hover { background: var(--color-shape-highlight-light); }
+		.inboxRow:focus-visible { outline: 1px solid var(--color-system-accent-100); outline-offset: -2px; }
+		button:focus-visible { outline: 1px solid var(--color-system-accent-100); outline-offset: 2px; }
+		.inboxRow .highlight { color: var(--color-system-accent-100); }
+		.rowHead { display: flex; align-items: center; gap: 8px; min-width: 0px; line-height: 22px; }
+		.rowHead .iconObject { flex-shrink: 0; }
+		.rowHead .author { flex-grow: 1; min-width: 0px; display: flex; align-items: center; overflow: hidden; gap: 4px; font-weight: 500; }
+		.name { min-width: 0px; @include text-overflow-nw; }
+		.rowHead .action { min-width: 0px; @include text-overflow-nw; font-weight: 400; color: var(--color-text-secondary); }
+		.rowHead .date { margin-left: auto; flex-shrink: 0; font-size: 12px; color: var(--color-text-secondary); }
+		.readState { width: 13px; height: 24px; background: none; display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
+		.readState .dot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--color-control-active); }
+		.readState:hover .dot { border-color: var(--color-text-primary); }
+		.readState.unread .dot { border: 0px; background: var(--color-system-accent-100); }
+		.rowBody { margin: 5px 13px 0px 32px; }
+		.source { display: flex; align-items: center; gap: 6px; min-width: 0px; max-width: 100%; text-align: left; background: none; color: var(--color-text-primary); font: inherit; font-weight: 600; cursor: pointer; }
+		.inboxRow > .source { margin-bottom: 8px; }
+		.source .iconObject, .source > .icon { flex-shrink: 0; }
+		.source:hover:not(:disabled) .name { text-decoration: underline; }
+		.source:disabled { cursor: default; }
+		.excerpt { background: none; font: inherit; color: var(--color-text-primary); text-align: left; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; }
+		.inboxAttachment { display: flex; align-items: center; gap: 5px; background: var(--color-shape-highlight-medium); border-radius: 4px; padding: 3px 6px; margin-top: 6px; width: fit-content; max-width: 100%; color: var(--color-text-secondary); font-size: 12px; }
+		.inboxAttachment > span { min-width: 0px; @include text-overflow-nw; }
+		.replyActions { margin-top: 8px; }
+		.replyActions .button { height: 24px; border-radius: 12px; padding: 0px 8px; font-size: 12px; cursor: pointer; }
+		.groupActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 15px 10px 42px; }
+		.groupToggle { display: flex; align-items: center; gap: 5px; background: none; color: var(--color-text-secondary); font: inherit; font-size: 12px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+		.groupToggle:hover:not(:disabled) { background: var(--color-shape-highlight-medium); color: var(--color-text-primary); }
+		.groupToggle:disabled { color: var(--color-text-tertiary); cursor: default; }
+		.inboxReply { margin-top: 10px; padding: 0px; background: transparent; }
+		.inboxReply .replyFormWrap { padding: 10px 0px 0px; cursor: text; }
+		.inboxReply .commentEditorInput { min-height: 40px; outline: none; user-select: text; }
+		.inboxReply .commentEditorInput * { user-select: text; }
+		.inboxReply .formToolbar .side.left { gap: 3px; }
+		.inboxReply .replyPending { color: var(--color-text-secondary); padding: 8px 0px; }
+		.inboxReply .replyPending .button { margin: 6px 6px 0px 0px; }
+		.inboxEmpty { padding: 26px 16px; color: var(--color-text-secondary); text-align: center; }
+		.inboxHistoryStatus .button { height: 24px; border-radius: 6px; padding: 0px 8px; font-size: 12px; color: var(--color-text-primary); cursor: pointer; }
+	}
+
+	// A native reply composer may open its own formatting, mention or attachment menus.
+	&:has(.menu.menuDiscussions .inboxReply) .menuWrap.fromBlock:not(.fromPopup) { z-index: 51; }
+}

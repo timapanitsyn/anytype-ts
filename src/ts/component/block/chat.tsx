@@ -24,6 +24,7 @@ interface RefProps {
 	onDrop: (e: DragEvent) => void;
 	getFormRef: () => any;
 	loadAndScrollToMessage: (id: string) => void;
+	replyToMessage: (id: string, expectedChatId?: string) => void;
 };
 
 const DOWNLOAD_LAYOUTS = [
@@ -1668,6 +1669,30 @@ const BlockChat = forwardRef<RefProps, I.BlockComponent>((props, ref) => {
 		scrollToBottomCheck();
 	};
 
+	const replyToMessage = (id: string, expectedChatId?: string) => {
+		const chatId = getChatId();
+		const subId = getSubId();
+		const seq = initSeq.current;
+		if (!id || !chatId || readonly || (expectedChatId && expectedChatId !== chatId)) return;
+		const apply = (message: I.ChatMessage) => {
+			if (seq !== initSeq.current || chatId !== getChatId() || !formRef.current) return;
+			if (!message || message.isDeleted) {
+				Preview.toastShow({ text: translate('discussionsMessageUnavailable') });
+				return;
+			}
+			formRef.current.onReply(message);
+			scrollToBottomCheck();
+		};
+		const cached = S.Chat.getMessageById(subId, id) || S.Chat.getReply(subId, id);
+		if (cached) {
+			apply(cached);
+			return;
+		}
+		C.ChatGetMessagesByIds(chatId, [ id ], (response: any) => {
+			apply(response.error?.code ? null : response.messages?.find(message => message.id === id));
+		});
+	};
+
 	const onReplyClick = (e: MouseEvent, item: any) => {
 		jumpIds.current.push(item.id);
 		loadAndScrollToMessage(item.replyToMessageId);
@@ -1829,6 +1854,13 @@ const BlockChat = forwardRef<RefProps, I.BlockComponent>((props, ref) => {
 			const subId = getSubId();
 			const match = keyboard.getMatch(isPopup);
 			const state = S.Chat.getState(subId);
+			const { replyToMessageId, ...routeParams } = match.params;
+			if (replyToMessageId && !isPopup) {
+				// Consume the one-shot compose action so restored tabs and Back/Forward
+				// do not start an unexpected reply.
+				U.Router.replaceCurrent(U.Router.build(routeParams));
+				replyToMessage(replyToMessageId);
+			}
 
 			const cb1 = (orderId: string) => {
 				if (orderId) {
@@ -2104,6 +2136,7 @@ const BlockChat = forwardRef<RefProps, I.BlockComponent>((props, ref) => {
 		onDrop,
 		getFormRef: () => formRef.current,
 		loadAndScrollToMessage,
+		replyToMessage,
 	}));
 
 	const pinnedLength = pinnedMessages.length;

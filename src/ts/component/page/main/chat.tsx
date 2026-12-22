@@ -15,6 +15,7 @@ const PageMainChat = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 	const object = S.Detail.get(rootId, rootId, [ 'chatId' ]);
 	const keydownHandlerRef = useRef<((e: any) => void) | null>(null);
 	const scrollToMessageHandlerRef = useRef<((e: any) => void) | null>(null);
+	const replyToMessageHandlerRef = useRef<((e: any) => void) | null>(null);
 
 	const unbind = () => {
 		if (keydownHandlerRef.current) {
@@ -25,18 +26,30 @@ const PageMainChat = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 			U.Dom.removeEvent(window, 'scrollToMessage', scrollToMessageHandlerRef.current);
 			scrollToMessageHandlerRef.current = null;
 		};
+		if (replyToMessageHandlerRef.current) {
+			U.Dom.removeEvent(window, 'replyToMessage', replyToMessageHandlerRef.current);
+			replyToMessageHandlerRef.current = null;
+		};
 	};
 
 	const rebind = () => {
 		unbind();
 		keydownHandlerRef.current = (e: any) => onKeyDown(e);
 		scrollToMessageHandlerRef.current = (e: CustomEvent) => {
-			const { id } = e.detail;
+			const { id, rootId: targetId, isPopup: targetPopup } = e.detail;
+			if (targetId && targetId !== idRef.current) return;
+			if (typeof targetPopup === 'boolean' && targetPopup !== Boolean(isPopup)) return;
 			chatRef.current?.getChildNode()?.loadAndScrollToMessage(id);
+		};
+		replyToMessageHandlerRef.current = (e: CustomEvent) => {
+			const { id, rootId: targetId, chatId, isPopup: targetPopup } = e.detail;
+			if (targetId !== idRef.current || Boolean(targetPopup) !== Boolean(isPopup)) return;
+			chatRef.current?.getChildNode()?.replyToMessage(id, chatId);
 		};
 		U.Dom.addEvents(window, [
 			['keydown', keydownHandlerRef.current],
 			['scrollToMessage', scrollToMessageHandlerRef.current],
+			['replyToMessage', replyToMessageHandlerRef.current],
 		]);
 	};
 

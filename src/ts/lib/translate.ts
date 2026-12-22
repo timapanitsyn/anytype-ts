@@ -1,4 +1,5 @@
 import defaultData from 'json/text.json';
+import discussionsRu from 'json/discussions.ru-RU.json';
 
 type TranslationData = Record<string, string>;
 
@@ -14,14 +15,17 @@ const langModules = import.meta.glob('../../../dist/lib/json/lang/*.json', { eag
 export const translate = (key: string, force?: string): string => {
 	const lang = force || S.Common.interfaceLang;
 
-	let data: TranslationData = defaultData as TranslationData;
+	let data: TranslationData | undefined;
 	if (lang != J.Constant.default.interfaceLang) {
 		const langPath = `../../../dist/lib/json/lang/${lang}.json`;
 		const mod = langModules[langPath];
 		if (mod) {
 			data = (mod.default || mod) as TranslationData;
 		};
+	} else {
+		data = defaultData as TranslationData;
 	};
 
-	return data[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
+	const localData = lang === 'ru-RU' ? discussionsRu as TranslationData : undefined;
+	return data?.[key] || localData?.[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
 };
