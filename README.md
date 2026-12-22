@@ -1,6 +1,6 @@
 # Anytype Desktop — Personal Fork
 
-This is a personal fork of [Anytype Desktop](https://github.com/anyproto/anytype-ts) for developing improvements to the desktop client. The current release focuses on **Discussions for Windows**, based on upstream [Anytype Desktop v0.58.0](https://github.com/anyproto/anytype-ts/releases/tag/v0.58.0).
+This is an unofficial personal fork of [Anytype Desktop](https://github.com/anyproto/anytype-ts) for developing improvements to the desktop client. The current release focuses on **Discussions for Windows**, based on upstream [Anytype Desktop v0.58.0](https://github.com/anyproto/anytype-ts/releases/tag/v0.58.0).
 
 [Download Discussions v2.1 for Windows (x64)](https://github.com/timapanitsyn/anytype-ts/releases/tag/discussions-v2.1)
 
@@ -21,7 +21,9 @@ Windows Discussions shown in Storybook with sample data.
 | --- | --- |
 | ![Discussions Inbox with grouped messages](docs/discussions/inbox.png) | ![Inbox filter with Unread and All messages options](docs/discussions/inbox-filter.png) |
 
-See [LICENSE.md](LICENSE.md) for the upstream license.
+## License
+
+Anytype Desktop is made available by Any Association under the [Any Source Available License 1.0](LICENSE.md). This personal build is distributed under those terms for non-commercial use.
 
 ## Upstream documentation
 
