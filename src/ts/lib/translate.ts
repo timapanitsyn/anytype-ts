@@ -1,8 +1,10 @@
 import defaultData from 'json/text.json';
 import discussionsRu from 'json/discussions.ru-RU.json';
+import calendarWeekRu from 'json/calendarWeek.ru-RU.json';
 
 type TranslationData = Record<string, string>;
 
+const localRu: TranslationData = { ...discussionsRu, ...calendarWeekRu };
 const langModules = import.meta.glob('../../../dist/lib/json/lang/*.json', { eager: true }) as Record<string, { default: TranslationData }>;
 
 /**
@@ -26,6 +28,6 @@ export const translate = (key: string, force?: string): string => {
 		data = defaultData as TranslationData;
 	};
 
-	const localData = lang === 'ru-RU' ? discussionsRu as TranslationData : undefined;
-	return data?.[key] || localData?.[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
+	const localData = lang == 'ru-RU' ? localRu : undefined;
+	return localData?.[key] || data?.[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
 };

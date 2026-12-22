@@ -1,0 +1,205 @@
+/* Native palette, typography and dimensions are from Desktop _vars.scss,
+   theme/dark/common.scss, block/dataview.scss and block/dataview/view/calendar.scss. */
+@font-face { font-family: Inter; src: url("assets/regular.woff2"); font-weight: 400; }
+@font-face { font-family: Inter; src: url("assets/medium.woff2"); font-weight: 500; }
+@font-face { font-family: Inter; src: url("assets/semibold.woff2"); font-weight: 600; }
+@font-face { font-family: Inter; src: url("assets/bold.woff2"); font-weight: 700; }
+
+:root {
+  color-scheme: dark;
+  --color-text-primary: #e1e1e1;
+  --color-text-secondary: #a3a3a3;
+  --color-text-tertiary: #5c5c5c;
+  --color-text-inversion: #171717;
+  --color-shape-primary: #313131;
+  --color-shape-secondary: #292929;
+  --color-shape-tertiary: #232323;
+  --color-shape-highlight-medium: rgba(255,255,255,.05);
+  --color-shape-highlight-light: rgba(255,255,255,.03);
+  --color-control-active: #737373;
+  --color-control-accent: #d4d4d4;
+  --color-control-inactive: #414141;
+  --color-bg-primary: #171717;
+  --color-system-accent-100: #377aff;
+  --color-system-accent-125: #105aef;
+  --color-light-grey: #414141;
+  --color-light-yellow: #6c630f;
+  --color-light-orange: #5c2a06;
+  --color-light-red: #4a0a08;
+  --color-light-lime: #1a3a0a;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--color-bg-primary); color: var(--color-text-primary); font-family: Inter, sans-serif; font-size: 14px; line-height: 22px; letter-spacing: -.12px; }
+button, select, input { font: inherit; letter-spacing: inherit; color: inherit; }
+button { padding: 0; border: 0; background: none; cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px solid var(--color-system-accent-100); outline-offset: 2px; }
+button:disabled, button[aria-disabled=true] { cursor: default; }
+.blocks { max-width: 1800px; margin: auto; padding: 48px 16px 48px; }
+.blocks.week-page.week-fill { padding-bottom: 0; }
+.blocks.week-page.week-fill .blockDataview { padding-bottom: 0; }
+.page-header { padding: 0 20px; }
+h1 { margin: 0 0 14px; font-size: 36px; font-weight: 700; line-height: 40px; letter-spacing: -.64px; }
+.blockDataview { padding: 6px 0; }
+.sides { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.dataviewControls .side { display: flex; align-items: center; padding: 15px 0; }
+.dataviewControls .left { padding-left: 20px; flex-grow: 1; }
+.views { gap: 16px; }
+.viewItem { font-size: 18px; font-weight: 700; line-height: 26px; letter-spacing: -.28px; color: var(--color-control-active); }
+.viewItem.active, .viewItem:hover { color: var(--color-text-primary); }
+.dataviewControls .right { gap: 4px; }
+.icon { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex-shrink: 0; border-radius: 4px; color: var(--color-text-secondary); }
+.icon svg { width: 20px; height: 20px; }
+.tool { width: 28px; height: 28px; }
+.icon:hover, .icon[aria-expanded=true] { background: var(--color-shape-highlight-medium); color: var(--color-text-primary); }
+.search-wrap input { width: 116px; padding: 1px 5px; background: var(--color-bg-primary); border: 1px solid var(--color-shape-primary); border-radius: 4px; }
+.buttonWrap { display: flex; margin-left: 6px; height: 28px; border-radius: 14px; background: var(--color-system-accent-100); color: #fff; }
+.buttonWrap button:hover { background: var(--color-system-accent-125); }
+.addRecord { border-radius: 14px 0 0 14px; padding: 0 4px 0 12px; font-weight: 500; }
+.addArrow { padding: 0 9px; border-radius: 0 14px 14px 0; }
+.addArrow svg { width: 8px; height: 8px; display: block; }
+.dateSelect { padding: 2px 0 2px 10px; display: flex; margin-bottom: 12px; justify-content: space-between; }
+.dateSelect .side { display: flex; align-items: center; gap: 2px; }
+.dateSelect .left { font-size: 16px; font-weight: 600; line-height: 24px; letter-spacing: -.2px; }
+.dateSelect .select { appearance: none; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.dateSelect .select:hover { background: var(--color-shape-highlight-medium); }
+.dateSelect option { background: var(--color-bg-primary); color: var(--color-text-primary); }
+.weekRange { margin-left: 8px; color: var(--color-text-secondary); font-size: 14px; line-height: 22px; letter-spacing: -.12px; font-weight: 400; }
+.readOnlyDate { margin-left: 8px; color: var(--color-text-secondary); font-size: 12px; line-height: 18px; letter-spacing: 0; font-weight: 400; }
+.dateSelect .btn { padding: 2px 4px; line-height: 20px; border-radius: 4px; }
+.dateSelect .btn:hover { background: var(--color-shape-highlight-medium); }
+.dateSelect .arrow { width: 24px; height: 24px; }
+.dateSelect .arrow.right { transform: rotate(180deg); }
+.viewCalendar .table { display: flex; flex-flow: column; }
+.viewCalendar .table > .head, .viewCalendar .body { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
+.viewCalendar .table > .head .item { font-size: 12px; line-height: 18px; letter-spacing: 0; text-align: right; padding: 2px 10px; border-right: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); }
+.day { display: flex; flex-flow: column; text-align: left; vertical-align: top; border-right: 1px solid var(--color-shape-secondary); border-top: 1px solid var(--color-shape-secondary); padding: 6px 4px; height: 136px; position: relative; }
+.viewCalendar .table > .head .item:last-child, .day.c7 { border-right: 0; }
+.week .day { height: auto; min-height: 280px; }
+.group-label { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; height: 38px; padding: 7px 10px; font-size: 14px; font-weight: 600; border-top: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); }
+.group-label:first-child { border-top: 0; }
+.grouped.week .day { min-height: 94px; padding-bottom: 6px; }
+.grouped.week .day .head { position: absolute; top: 4px; right: 4px; z-index: 1; }
+.grouped.week .day .items { padding-right: 0; }
+.grouped.week .day .record.card:first-child .card-title { padding-right: 20px; }
+.week .day .items { overflow: visible; }
+.grouped .column-date { font-size: 16px; line-height: 24px; letter-spacing: -.2px; font-weight: 400; }
+.grouped .column-date .inner { display: inline-block; }
+.grouped .column-date.active .inner { color: var(--color-text-inversion); background: var(--color-system-accent-100); border-radius: 12px; min-width: 24px; text-align: center; padding: 0 8px; }
+.avatar { width:20px; height:20px; border-radius: 50%; display: inline-flex; align-items:center; justify-content:center; font-size: 8px; line-height: 20px; font-weight: 600; }
+.avatar.purple { background: #59168b; color: #d090f0; }
+.avatar.teal { background: #0b4f4a; color: #7eeedd; }
+.avatar.blue { background: #22307e; color: #a0b0f8; }
+.status { display: inline-flex; padding: 1px 5px; background: #414141; color: #e1e1e1; border-radius: 4px; font-size: 12px; font-weight: 500; line-height: 18px; }
+.status.orange { background: #7b3306; color: #fbcf7a; }
+.status.green { background: #35530e; color: #a6eaa6; }
+.day.first { border-top: 0; }
+.day.weekend:not(.active) { background: var(--color-shape-highlight-light); }
+.week .day.weekend { background: var(--color-shape-highlight-light); }
+.day .head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
+.day .head .plus { width: 24px; height: 24px; opacity: 0; transition: opacity .15s ease; }
+.day:hover .head .plus, .day:focus-within .head .plus { opacity: 1; }
+.day .number { display: block; width: 100%; text-align: right; font-size: 16px; line-height: 24px; letter-spacing: -.2px; }
+.day .number .inner { display: inline-block; }
+.day.other .number { color: var(--color-text-tertiary); }
+.day.active .number { color: var(--color-text-inversion); }
+.day.active .number .inner { background: var(--color-system-accent-100); border-radius: 12px; min-width: 24px; text-align: center; padding: 0 8px; }
+.day .items { flex-grow: 1; min-height: 0; overflow: hidden; }
+.record { display: flex; flex-direction: row; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; letter-spacing: 0; margin-bottom: 2px; padding: 0 4px; border-radius: 4px; min-width: 0; }
+.record:hover { background: var(--color-shape-highlight-medium); }
+.record[draggable=true], .record[draggable=true] .name { cursor: grab; }
+.record.isDragging { opacity: .35; cursor: grabbing; }
+.day.drop-over { outline: 1px solid var(--color-system-accent-100); outline-offset: -1px; background-color: var(--color-shape-highlight-medium); }
+.record .name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record .task { width: 16px; height: 16px; flex-shrink: 0; display: inline-flex; align-items: center; }
+.task svg { width: 16px; height: 16px; color: var(--color-text-secondary); }
+.task[aria-checked=true] svg { color: var(--color-control-accent); }
+.record.more { display: block; width: 100%; text-align: left; color: var(--color-text-secondary); }
+
+/* Adapt the existing Board/Gallery card (cardContent/inner and cellContent)
+   to one-seventh of a calendar row. The name and property treatments follow
+   block/dataview/view/common.scss; selection tags follow component/tag.scss. */
+.record.card { display: block; padding: 0; margin: 0 0 6px; border-radius: 8px; }
+.record.card:hover { background: transparent; }
+.cardContent { background: var(--color-bg-primary); border: 1px solid var(--color-shape-highlight-medium); border-radius: 8px; box-shadow: 0 0 4px rgba(0,0,0,.05); padding: 8px; transition: border-color .15s ease; }
+.card[data-card-tint=grey] { --card-tint-source: var(--color-light-grey); }
+.card[data-card-tint=yellow] { --card-tint-source: var(--color-light-yellow); }
+.card[data-card-tint=orange] { --card-tint-source: var(--color-light-orange); }
+.card[data-card-tint=red] { --card-tint-source: var(--color-light-red); }
+.card[data-card-tint=lime] { --card-tint-source: var(--color-light-lime); }
+/* Use the native option palette at the same half-strength tint as Board
+   group backgrounds. Individual property tags retain their original colors. */
+.card[data-card-tint] .cardContent {
+  background-color: color-mix(in srgb, var(--card-tint-source) 50%, var(--color-bg-primary));
+}
+.record.card:hover .cardContent { border-color: var(--color-shape-secondary); }
+.card-title { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.card-title .task { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
+.card-title .task svg { width: 20px; height: 20px; }
+.record.card .name { font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.12px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.card-properties { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.property-value { display: flex; align-items: center; min-width: 0; max-width: 100%; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
+.property-value .property-name { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.property-assignee, .property-date, .property-description { flex-basis: 100%; }
+.property-assignee { gap: 4px; }
+.property-assignee .avatar { width: 16px; height: 16px; line-height: 16px; flex-shrink: 0; font-size: 7px; }
+.property-description { color: var(--color-text-primary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tagItem { display: inline-flex; align-items: center; line-height: 20px; height: 20px; border-radius: 10px; white-space: nowrap; padding: 0 6px; max-width: 100%; }
+.tagItem .inner { overflow: hidden; text-overflow: ellipsis; }
+.tagItem.isSelect { border: 1px solid var(--color-shape-secondary); background: var(--color-bg-primary); }
+.tagItem.textColor-grey { color: #a8a8a8; }
+.tagItem.textColor-yellow { color: #ecd91a; }
+.tagItem.textColor-orange { color: #f0a820; }
+.tagItem.textColor-red { color: #f25040; }
+.tagItem.textColor-lime { color: #4ecc4e; }
+
+/* Existing View Settings and Layout menu geometry (scss/menu/common.scss and
+   scss/menu/dataview/view.scss). The Display row uses the same item pattern. */
+.menu { position: fixed; z-index: 20; width: 360px; padding: 8px 0; background: var(--color-bg-primary); border-radius: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 20%), inset 0 0 0 1px var(--color-shape-secondary); }
+.menu .heading { display: flex; align-items: center; gap: 6px; font-weight: 600; padding: 7px 16px; }
+.menu .heading button { display: inline-flex; width: 20px; height: 20px; color: var(--color-text-secondary); }
+.menu .heading button svg { width: 20px; }
+.menu .section + .section { border-top: 1px solid var(--color-shape-secondary); margin-top: 8px; padding-top: 8px; }
+.menu .item { width: calc(100% - 16px); min-height: 28px; margin: 0 8px; padding: 4px 8px; display: flex; align-items: center; gap: 6px; line-height: 20px; text-align: left; border-radius: 8px; }
+.menu .item:hover, .menu .item.active { background: var(--color-shape-highlight-medium); }
+.menu .item .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.menu .item .caption { color: var(--color-text-secondary); text-align: right; }
+.menu .item .arrow { transform: rotate(180deg); width: 20px; height: 20px; display: inline-flex; }
+.menu .item .arrow svg { width: 20px; height: 20px; }
+.menu .titleInput { display: flex; flex-direction: column; margin: 0 16px 8px; padding: 6px 10px; border: 1px solid var(--color-shape-primary); border-radius: 6px; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
+.menu .titleInput input { color: var(--color-text-primary); background: transparent; border: 0; font-size: 14px; font-weight: 600; outline: none; }
+.layouts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 4px; margin: 6px 0 4px; }
+.layout { width: 104px; height: 88px; display: flex; flex-direction: column; justify-content: center; align-items: center; border: 1px solid var(--color-shape-secondary); border-radius: 8px; color: var(--color-text-secondary); }
+.layout.active { border: 2px solid var(--color-system-accent-100); }
+.layout svg { width: 56px; height: 56px; }
+.layout .label { font-size: 12px; line-height: 18px; letter-spacing: 0; }
+.layout.active .label { font-weight: 500; color: var(--color-system-accent-100); }
+.switch { width: 28px; height: 16px; border-radius: 8px; position: relative; background: var(--color-control-inactive); }
+.switch::after { content: ""; position: absolute; width: 12px; height: 12px; top: 2px; left: 2px; background: #fff; border-radius: 50%; }
+.switch.on { background: var(--color-system-accent-100); }
+.switch.on::after { left: 14px; }
+.properties-list .item { padding: 4px 8px; gap: 6px; }
+.properties-list .name { flex: 1; }
+.properties-list .property-dnd { color: var(--color-control-active); }
+.properties-list .item:disabled:hover { background: transparent; }
+.properties-list .item .switch { margin-left: auto; flex-shrink: 0; }
+.sub-menu { width: 224px; z-index: 21; }
+.sub-menu .check { font-size: 15px; color: var(--color-control-accent); width: 20px; text-align: center; }
+.sub-menu[aria-label="Date Property"] { width: 278px; }
+.sub-menu .readonly-caption { color: var(--color-text-secondary); font-size: 11px; }
+.day-menu { padding: 8px 4px 0; z-index: 22; }
+.day-menu .day-title { text-align: right; padding: 0 8px; font-size: 16px; line-height: 24px; }
+.day-menu .records { max-height: 250px; overflow-y: auto; padding: 4px 0; }
+.day-menu .record { padding: 0 8px; }
+.day-menu .record.card { padding: 0 4px; }
+.day-menu .new-object { color: var(--color-text-secondary); padding: 4px 8px 8px; text-align: left; font-size: 12px; }
+@media (max-width: 620px) {
+  .blocks { padding: 26px 8px; }
+  .dataviewControls .side { padding: 10px 0; }
+  .views { gap: 8px; }
+  .viewItem { font-size: 15px; }
+  .weekRange { display: block; margin-left: 2px; font-size: 12px; }
+  .viewCalendar .table { min-width: 560px; }
+  .wrap { overflow: auto; }
+}

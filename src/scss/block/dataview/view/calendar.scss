@@ -87,3 +87,72 @@
 		}
 	}
 }
+// Weekly layout uses its natural content height; only a full-page grid receives a minimum height.
+.editorWrapper:is(.isSet, .isCollection, .isType):has(.blockDataview:not(.isInline) .viewContent.calendarWeek) { padding-bottom: 0px; }
+
+.blocks {
+	.block.blockDataview, .block.blockDataview.isInline {
+		.dateSelect.calendarWeekDateSelect { flex-wrap: wrap; row-gap: 4px; }
+		.dateSelect.calendarWeekDateSelect .side.left { flex-wrap: wrap; min-width: 0px; }
+		.dateSelect .weekRange, .dateSelect .readOnlyDate { @include text-small; color: var(--color-text-secondary); margin-left: 8px; }
+
+		.viewContent.viewCalendar.calendarWeek {
+			.table { border: 0px; }
+			.table > .head .item { border-top: 0px; border-left: 0px; }
+			.table > .head .item:last-child { border-right: 0px; }
+			.table > .body { border: 0px; flex-grow: 1; }
+			.weekDateHead, .laneDays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+			.weekDateHead { flex-shrink: 0; }
+			.weekDateHead .day { min-height: 0px; padding: 4px; }
+			.weekDateHead .day .number { cursor: pointer; }
+			.day { height: auto; min-height: 104px; min-width: 0; border-top: 0px; border-bottom: 0px; border-left: 0px; padding: 4px; }
+			.table > .body > .day > .head { margin-bottom: 4px; }
+			.day:last-child { border-right: 0px; }
+			.day.weekend { background-color: var(--color-shape-highlight-light); }
+			.items { display: flex; flex-direction: column; min-width: 0px; }
+			.items > .weekEmptyTarget { min-height: 20px; flex-grow: 1; height: auto; width: 100%; }
+			.weekCard.record { display: block; padding: 0px; margin: 0px 0px 4px; width: 100%; }
+			.weekCard.record .dropTarget { display: block; }
+			.weekCard.record .cardContent {
+				background-color: var(--color-bg-primary); border: 1px solid var(--color-shape-secondary); border-radius: 6px;
+				padding: 6px; min-width: 0px; overflow: hidden;
+			}
+			@each $color in 'grey', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'ice', 'teal', 'lime' {
+				.weekCard.record .cardContent.weekColor-#{$color} { background-color: color-mix(in srgb, var(--color-light-#{$color}) 50%, var(--color-bg-primary)); }
+			}
+			.weekCard.record .weekCardName { display: flex; align-items: flex-start; gap: 4px; }
+			.weekCard.record .weekCardName .iconObject { flex-shrink: 0; }
+			.weekCard.record .weekCardName .name { color: var(--color-text-primary); font-weight: 500; white-space: normal; @include clamp2; cursor: pointer; }
+			.weekCard.record .weekProperty { min-width: 0px; }
+			.weekCard.record {
+				.cellContent { @include text-small; color: var(--color-text-secondary); width: fit-content; max-width: 100%; min-width: 0px; margin: 3px 0px 0px; padding: 0px; }
+				.cellContent:empty, .cellContent.isEmpty { display: none; }
+				.weekProperty.zero .cellContent.isEmpty { display: block; }
+				.cellContent.c-description { color: var(--color-text-primary); }
+				.cellContent .iconObject { pointer-events: none; }
+				.cellContent .name, .cellContent .empty { @include text-overflow-nw; max-width: 100%; min-width: 0px; }
+				.cellContent.c-longText .name { @include clamp2; white-space: normal; }
+				.cellContent.c-select { line-height: 18px; }
+				.cellContent.c-select .tagItem { @include text-small; margin-bottom: 0px; max-width: 100%; }
+				.cellContent.c-object .over, .cellContent.c-file .over { height: 20px; display: flex; }
+			}
+			.weekLoadMore .loadMore { cursor: pointer; margin-bottom: 8px; position: relative; z-index: 1; }
+			.weekNotice button { border: 0px; background: none; font: inherit; color: var(--color-text-secondary); }
+			.weekGroups { display: flex; flex-flow: column; flex: 1 0 auto; }
+			.weekGroup { display: flex; flex-flow: column; }
+			.weekGroup:last-of-type { flex: 1 0 auto; }
+			.weekGroup:last-of-type .laneDays { flex: 1 0 auto; }
+			.laneHeader { border-top: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); height: 32px; flex-shrink: 0; display: flex; align-items: center; padding: 4px 8px; min-width: 0px; }
+			.laneHeader .cellContent { width: auto; max-width: 100%; padding: 0px; }
+			.laneText { @include text-small; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			.laneObject { display: flex; gap: 4px; align-items: center; min-width: 0px; cursor: pointer; }
+			.laneObject .iconObject { flex-shrink: 0; }
+			.laneObject .name { @include text-overflow-nw; }
+			.laneDay { min-height: 84px; padding-top: 20px; }
+			.laneAdd { position: absolute; top: 0px; left: 3px; width: 20px !important; height: 20px !important; opacity: 0; }
+			.laneDay:hover .laneAdd, .laneDay:focus-within .laneAdd { opacity: 1; }
+			.weekNotice { @include text-small; display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
+			.weekNotice button { cursor: pointer; text-decoration: underline; }
+		}
+	}
+}

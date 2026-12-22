@@ -1,0 +1,14 @@
+{
+	"menuDataviewViewEditCalendarDisplay": "Отображение",
+	"menuDataviewViewEditCalendarMonth": "Месяц",
+	"menuDataviewViewEditCalendarWeek": "Неделя",
+	"menuDataviewViewEditCalendarGroup": "Группировка",
+	"menuDataviewViewEditCalendarColor": "Цвет карточек по",
+	"menuDataviewViewEditCalendarNone": "Нет",
+	"blockDataviewCalendarPartialWeek": "Показано %s из %s объектов.",
+	"blockDataviewCalendarLoadMore": "Загрузить ещё",
+	"blockDataviewCalendarUnresolvedGroup": "Недоступное значение",
+	"blockDataviewCalendarLoadError": "Не удалось загрузить эту неделю",
+	"blockDataviewCalendarReadOnlyDate": "%s · Только чтение",
+	"blockDataviewCalendarReadOnlyDateHint": "Свойство даты нельзя изменить перетаскиванием объектов на другую дату."
+}
