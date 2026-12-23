@@ -3,6 +3,7 @@ import React, { forwardRef, useEffect, useRef, useImperativeHandle } from 'react
 import { MenuItemVertical } from 'Component';
 import * as I from 'Interface';
 import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
+import { cardColorRelationTypes } from 'Lib/cardColor';
 
 const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	
@@ -11,10 +12,13 @@ const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const { rootId, blockId, groupId, getView } = data;
 	const view = getView();
 	const n = useRef(0);
-	const isMultiValueGroup = isMultiValueBoardFormat(S.Record.getRelationByKey(view.groupRelationKey)?.format);
+	const format = S.Record.getRelationByKey(view.groupRelationKey)?.format;
+	const isMultiValueGroup = isMultiValueBoardFormat(format);
 	const groupStoreId = Dataview.getBoardGroupStoreId(blockId, isMultiValueGroup);
 	const group = Dataview.getBoardGroup(rootId, blockId, groupId, isMultiValueGroup);
-	const colorRef = useRef(group?.bgColor);
+	const option = cardColorRelationTypes.includes(format) && !Dataview.isEmptyGroup(groupId)
+		? Relation.getOptions(group?.value).find(it => !it.isDeleted && !it.isArchived) : null;
+	const colorRef = useRef(option?.color);
 	const isHiddenRef = useRef(group?.isHidden);
 
 	const keydownHandler = useRef(null);
@@ -38,10 +42,9 @@ const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		const name = isHiddenRef.current ? translate('menuDataviewGroupEditShowColumn') : translate('menuDataviewGroupEditHideColumn');
 		const icon = isHiddenRef.current ? 'common/eye0' : 'common/eye1';
 
-		return [
-			{ children: [ { id: 'hide', iconParam: { name: icon }, name } ] },
-			{ children: colors },
-		];
+		const sections = [ { children: [ { id: 'hide', iconParam: { name: icon }, name } ] } ];
+		if (option) sections.push({ children: colors });
+		return sections;
 	};
 
 	const getItems = () => {
@@ -57,13 +60,14 @@ const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
 	const onClick = (e: any, item: any) => {
 		if (item.isBgColor) {
+			if (!option) return;
 			colorRef.current = item.value;
 		} else
 		if (item.id == 'hide') {
 			isHiddenRef.current = !isHiddenRef.current;
 		};
 
-		save();
+		save(!!item.isBgColor);
 		close();
 	};
 
@@ -73,15 +77,14 @@ const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		};
 	};
 
-	const save = () => {
-		const relation = S.Record.getRelationByKey(view.groupRelationKey);
+	const save = (colorChanged: boolean) => {
 		const groups = S.Record.getGroups(rootId, groupStoreId);
 		const update: any[] = [];
 
 		groups.forEach((it: any, i: number) => {
 			const item = { ...it, groupId: it.id, index: i };
 			if (it.id == groupId) {
-				item.bgColor = colorRef.current;
+				if (colorChanged) item.bgColor = colorRef.current;
 				item.isHidden = isHiddenRef.current;
 			};
 			update.push(item);
@@ -90,17 +93,9 @@ const MenuDataviewGroupEdit = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		S.Record.groupsSet(rootId, groupStoreId, update);
 		Dataview.saveGroupOrder(rootId, blockId, view.id, update);
 
-		if (!view.groupBackgroundColors && colorRef.current) {
-			Dataview.viewUpdate(rootId, blockId, view.id, { groupBackgroundColors: true });
-		};
-
-		if ([ I.RelationType.MultiSelect, I.RelationType.Select ].includes(relation.format)) {
-			const group = groups.find(it => it.id == groupId);
-			const value = Relation.getArrayValue(group.value);
-
-			if (value.length) {
-				U.Object.setOptionColor(value[0], colorRef.current);
-			};
+		if (colorChanged && option) {
+			if (!view.groupBackgroundColors) Dataview.viewUpdate(rootId, blockId, view.id, { groupBackgroundColors: true });
+			U.Object.setOptionColor(option.id, colorRef.current);
 		};
 	};
 

@@ -3,6 +3,10 @@
 .blocks {
 	.block.blockDataview {
 
+		@each $color in 'grey', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'ice', 'teal', 'lime' {
+			.cardContent.cardColor-#{$color} { --dataview-card-bg: color-mix(in srgb, var(--color-light-#{$color}) 50%, var(--color-bg-primary)); }
+		}
+
 		.viewContent {
 			.cellContent.c-checkbox {
 				.icon { width: 16px; height: 16px; }

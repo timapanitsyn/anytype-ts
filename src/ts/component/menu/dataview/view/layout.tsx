@@ -1,7 +1,8 @@
 import React, { forwardRef, useRef, useEffect, useImperativeHandle, useState } from 'react';
 import { Label, Icon, MenuItemVertical } from 'Component';
 import * as I from 'Interface';
-import { getObjectBoardOptions, readBoardPreferences, writeBoardPreferences } from 'Lib/boardGrouping';
+import { cardColorRelationTypes, getCardColorOptions } from 'Lib/cardColor';
+import { getEffectiveBoardView, getObjectBoardOptions, readBoardPreferences, writeBoardPreferences } from 'Lib/boardGrouping';
 import { getCalendarPreferenceKey, useCalendarPreferences, readCalendarPreferences, writeCalendarPreferences, getCalendarWeekRelationOptions, getCalendarWeekRelationTypes } from 'Lib/calendarWeek';
 
 const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
@@ -127,28 +128,32 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		setDummy(dummy + 1);
 	};
 
-	const getCalendarOptions = (id: string) => {
+	const getLocalOptions = (id: string) => {
 		if (id == 'calendarPeriod') {
 			return [
 				{ id: 'month', name: translate('menuDataviewViewEditCalendarMonth') },
 				{ id: 'week', name: translate('menuDataviewViewEditCalendarWeek') },
 			];
 		};
-		const options: any[] = [ { id: 'none', name: translate('menuDataviewViewEditCalendarNone') }, ...getCalendarWeekRelationOptions(rootId, blockId, id == 'calendarColorRelationKey') ];
+		const relations = id == 'boardColorRelationKey' ? getCardColorOptions(rootId, blockId, getTarget()?.id) : getCalendarWeekRelationOptions(rootId, blockId, id == 'calendarColorRelationKey');
+		const options: any[] = [ { id: 'none', name: translate('menuDataviewViewEditCalendarNone') }, ...relations ];
 		if (!isReadonly) options.push({ isDiv: true }, { id: 'addRelation', iconParam: { name: 'plus/menu' }, name: translate('commonAddRelation') });
 		return options;
 	};
 
-	const getCalendarOptionValue = (id: string): string => {
+	const getLocalOptionValue = (id: string): string => {
+		if (id == 'boardColorRelationKey') return readBoardPreferences(rootId, blockId, view.id).colorRelationKey || 'none';
 		const preferences = readCalendarPreferences(calendarPreferenceKey);
 		if (id == 'calendarPeriod') return preferences.period;
 		if (id == 'calendarGroupRelationKey') return preferences.groupRelationKey || 'none';
 		return preferences.colorRelationKey || 'none';
 	};
 
-	const setCalendarOption = (id: string, value: string) => {
+	const setLocalOption = (id: string, value: string) => {
 		hasLocalChanges.current = true;
-		if (id == 'calendarPeriod') {
+		if (id == 'boardColorRelationKey') {
+			writeBoardPreferences(rootId, blockId, view.id, { colorRelationKey: value == 'none' ? '' : value });
+		} else if (id == 'calendarPeriod') {
 			writeCalendarPreferences(calendarPreferenceKey, { period: value == 'week' ? 'week' : 'month' });
 		} else if (id == 'calendarGroupRelationKey') {
 			writeCalendarPreferences(calendarPreferenceKey, { groupRelationKey: value == 'none' ? '' : value });
@@ -221,16 +226,20 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			});
 		};
 
-		if (isCalendar) {
-			const getSetting = (id: string, name: string) => {
-				const value = getCalendarOptionValue(id);
-				return {
-					id, name, arrow: true,
-					caption: (value == 'none' ? '' : getCalendarOptions(id).find(it => it.id == value)?.name) || translate('menuDataviewViewEditCalendarNone'),
-				};
+		const getSetting = (id: string, name: string) => {
+			const value = getLocalOptionValue(id);
+			return {
+				id, name, arrow: true,
+				caption: (value == 'none' ? '' : getLocalOptions(id).find(it => it.id == value)?.name) || translate('menuDataviewViewEditCalendarNone'),
 			};
+		};
+		if (isBoard) {
+			settings.push(getSetting('boardColorRelationKey', translate('menuDataviewViewEditCalendarColor')));
+		};
+
+		if (isCalendar) {
 			settings.push(getSetting('calendarPeriod', translate('menuDataviewViewEditCalendarDisplay')));
-			if (getCalendarOptionValue('calendarPeriod') == 'week') {
+			if (getLocalOptionValue('calendarPeriod') == 'week') {
 				settings.push(getSetting('calendarGroupRelationKey', translate('menuDataviewViewEditCalendarGroup')));
 				settings.push(getSetting('calendarColorRelationKey', translate('menuDataviewViewEditCalendarColor')));
 				const preferences = readCalendarPreferences(calendarPreferenceKey);
@@ -256,7 +265,8 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			});
 		};
 
-		if (isBoard) {
+		const effectiveGroupKey = isBoard ? getEffectiveBoardView(rootId, blockId, saveParam.current, getTarget()?.id)?.groupRelationKey : '';
+		if (isBoard && cardColorRelationTypes.includes(S.Record.getRelationByKey(effectiveGroupKey)?.format)) {
 			settings.push({ 
 				id: 'groupBackgroundColors', 
 				name: translate('menuDataviewViewEditColorColumns'), 
@@ -374,10 +384,11 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		switch (item.id) {
 			case 'calendarPeriod':
 			case 'calendarGroupRelationKey':
-			case 'calendarColorRelationKey': {
+			case 'calendarColorRelationKey':
+			case 'boardColorRelationKey': {
 				menuId = 'select';
-				const options = getCalendarOptions(item.id);
-				const value = getCalendarOptionValue(item.id);
+				const options = getLocalOptions(item.id);
+				const value = getLocalOptionValue(item.id);
 				menuParam.data = Object.assign(menuParam.data, {
 					value: options.some(it => it.id == value) ? value : 'none',
 					options,
@@ -385,7 +396,7 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 						if (el.id == 'addRelation') {
 							onAddRelation(item.id);
 						} else {
-							setCalendarOption(item.id, el.id);
+							setLocalOption(item.id, el.id);
 							menuContext.current?.close();
 						};
 					},
@@ -484,10 +495,10 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		const relations = Dataview.viewGetRelations(rootId, blockId, view);
 		const object = S.Detail.get(rootId, rootId);
 		const { getId, getSize, close } = menuContext.current;
-		const isWeekOption = [ 'calendarGroupRelationKey', 'calendarColorRelationKey' ].includes(id);
-		const types = isWeekOption ? getCalendarWeekRelationTypes(id == 'calendarColorRelationKey') : Relation.getGroupTypes(type);
-		if (!isWeekOption && type == I.ViewType.Board) types.push(I.RelationType.Object);
-		if (isWeekOption) hasLocalChanges.current = true;
+		const isLocalOption = [ 'calendarGroupRelationKey', 'calendarColorRelationKey', 'boardColorRelationKey' ].includes(id);
+		const types = isLocalOption ? getCalendarWeekRelationTypes(id != 'calendarGroupRelationKey') : Relation.getGroupTypes(type);
+		if (!isLocalOption && type == I.ViewType.Board) types.push(I.RelationType.Object);
+		if (isLocalOption) hasLocalChanges.current = true;
 
 		S.Menu.open('relationSuggest', { 
 			className, 
@@ -504,14 +515,14 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 				filter: '',
 				ref: 'dataview',
 				types,
-				restrictCreateTypes: isWeekOption,
+				restrictCreateTypes: isLocalOption,
 				skipKeys: relations.map(it => it.relationKey),
 				addCommand: (rootId: string, blockId: string, relation: any, onChange: (message: any) => void) => {
-					if (isWeekOption && !types.includes(Number(relation.format ?? relation.relationFormat))) return;
+					if (isLocalOption && !types.includes(Number(relation.format ?? relation.relationFormat))) return;
 					Dataview.addTypeOrDataviewRelation(rootId, blockId, relation, object, view, relations.length, (message: any) => {
 						if (message?.error?.code) return;
-						if (isWeekOption) {
-							setCalendarOption(id, relation.relationKey);
+						if (isLocalOption) {
+							setLocalOption(id, relation.relationKey);
 						} else if (type == I.ViewType.Board && relation.format == I.RelationType.Object) {
 							hasLocalChanges.current = true;
 							writeBoardPreferences(rootId, blockId, view.id, { relationKey: relation.relationKey });

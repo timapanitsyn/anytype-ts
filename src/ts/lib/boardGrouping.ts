@@ -11,6 +11,7 @@ interface GroupPreference {
 
 interface BoardPreferences {
 	relationKey: string;
+	colorRelationKey: string;
 	groups: Record<string, GroupPreference[]>;
 	orders: Record<string, Record<string, string[]>>;
 };
@@ -23,7 +24,7 @@ const preferenceBox = (rootId: string, blockId: string, viewId: string) => {
 	if (!snapshots.has(key)) {
 		let stored: Partial<BoardPreferences>;
 		try { stored = Storage.get(key, true); } catch { /* local storage unavailable */ };
-		snapshots.set(key, observable.box({ relationKey: stored?.relationKey || '', groups: stored?.groups || {}, orders: stored?.orders || {} }, { deep: false }));
+		snapshots.set(key, observable.box({ relationKey: stored?.relationKey || '', colorRelationKey: typeof stored?.colorRelationKey == 'string' ? stored.colorRelationKey : '', groups: stored?.groups || {}, orders: stored?.orders || {} }, { deep: false }));
 	};
 	return snapshots.get(key);
 };

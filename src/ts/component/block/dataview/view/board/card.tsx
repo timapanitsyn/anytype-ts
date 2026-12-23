@@ -6,9 +6,11 @@ import { cardInstanceId, boardSelectionId } from './drag';
 import { canWrite } from '../calendar/week';
 import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
 import { useCardTitleTooltip } from '../cardTitleTooltip';
+import { getCardColor } from 'Lib/cardColor';
 
 interface Props extends I.ViewComponent {
 	id: string;
+	colorRelationKey?: string;
 	groupId: string;
 	onRemoveCard?: (groupId: string, record: any, element: HTMLElement) => void;
 	onDragStartCard?: (e: any, groupId: any, record: any) => void;
@@ -18,7 +20,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 
 	const {
 		rootId, block, groupId, id, isPopup, isInline, getView, onContext, onRefCell, getIdPrefix, getVisibleRelations, getCoverObject, onEditModeClick, canCellEdit,
-		onDragStartCard, onCellClick, onRemoveCard, readonly, getKeys,
+		onDragStartCard, onCellClick, onRemoveCard, readonly, getKeys, colorRelationKey,
 	} = props;
 	const nodeRef = useRef(null);
 	const titleTooltip = useCardTitleTooltip('.cellContent.isName div.name');
@@ -34,6 +36,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 	const idPrefix = isMultiValueGroup ? `${getIdPrefix()}:${groupId}` : getIdPrefix();
 	const subId = Dataview.getBoardSubId(rootId, block.id, groupId, isMultiValueGroup);
 	const record = S.Detail.get(subId, id, getKeys(view.id));
+	const color = getCardColor(record, colorRelationKey);
 
 	const cn = [ 'card', U.Data.layoutClass(record.id, record.layout) ];
 	const { done } = record;
@@ -121,7 +124,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 	};
 
 	let content = (
-		<div className="cardContent">
+		<div className={color ? `cardContent cardColor-${color}` : 'cardContent'}>
 			<ObjectCover object={cover} isPopup={isPopup} />
 
 			<div className="inner">

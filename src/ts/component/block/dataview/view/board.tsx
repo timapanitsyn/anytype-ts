@@ -11,7 +11,8 @@ import { cardInstanceId, boardSelectionId, getBoardSelection, changeLinks, inser
 import { confirmRemoveGroupValue } from './board/remove';
 import { openGroupLinkActionMenu } from './board/groupLinkMenu';
 import { canWrite } from './calendar/week';
-import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
+import { isMultiValueBoardFormat, readBoardPreferences } from 'Lib/boardGrouping';
+import { getCardColorOptions, withCardColorKey } from 'Lib/cardColor';
 import * as I from 'Interface';
 
 const PADDING = 46;
@@ -23,6 +24,8 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
 	const { rootId, block, getView, getTarget, className, onViewSettings, isInline, isPopup, readonly, objectOrderUpdate, getWrapperWidth, isAllowedObject, getSearchIds, getKeys } = props;
 	const view = getView();
+	const preferredColor = readBoardPreferences(rootId, block.id, view.id).colorRelationKey;
+	const colorRelationKey = preferredColor && getCardColorOptions(rootId, block.id, getTarget()?.id).some(it => it.id == preferredColor) ? preferredColor : '';
 	const relation = S.Record.getRelationByKey(view.groupRelationKey);
 	const isMultiValueGroup = isMultiValueBoardFormat(relation?.format);
 	const scrollSync = useMemo(() => isMultiValueGroup ? new BoardScrollSync() : undefined, [ isMultiValueGroup ]);
@@ -1126,6 +1129,8 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 									ref={ref => columnRefs.current.set(group.id, ref)}
 									{...props}
 									{...group}
+									colorRelationKey={colorRelationKey}
+									getKeys={id => withCardColorKey(getKeys(id), colorRelationKey)}
 									isHiddenEmpty={() => isGroupHiddenEmpty(group.id)}
 									onHiddenChange={onColumnHiddenChange}
 									onDragStartColumn={onDragStartColumn}

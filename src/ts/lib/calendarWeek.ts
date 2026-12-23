@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import * as I from 'Interface';
 import Storage from 'Lib/storage';
+import { cardColorRelationTypes, getCardColorOptions } from './cardColor';
 
 export interface CalendarPreferences {
 	period: 'month' | 'week';
@@ -94,10 +95,11 @@ export const useCalendarPreferences = (key: string): CalendarPreferences => {
 	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 };
 
-export const getCalendarWeekRelationTypes = (color: boolean) => color ? [ I.RelationType.Select, I.RelationType.MultiSelect ] : [ I.RelationType.Select, I.RelationType.MultiSelect, I.RelationType.Object ];
+export const getCalendarWeekRelationTypes = (color: boolean) => color ? [ ...cardColorRelationTypes ] : [ ...cardColorRelationTypes, I.RelationType.Object ];
 
 export const getCalendarWeekRelationOptions = (rootId: string, blockId: string, color: boolean) => {
-	const types = getCalendarWeekRelationTypes(color);
+	if (color) return getCardColorOptions(rootId, blockId);
+	const types = getCalendarWeekRelationTypes(false);
 	const setOf = Relation.getSetOfObjects(rootId, rootId, I.ObjectLayout.Relation);
 	const relations = setOf.concat(S.Record.getDataviewRelations(rootId, blockId));
 	const options = relations.filter(it => it && types.includes(it.format) && !it.isHidden && !it.isDeleted && !it.isArchived);

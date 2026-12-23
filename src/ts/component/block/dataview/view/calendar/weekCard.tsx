@@ -4,6 +4,7 @@ import * as I from 'Interface';
 import { canWrite, weekRelations } from './week';
 import { weekSelectionId } from '../board/drag';
 import { useCardTitleTooltip } from '../cardTitleTooltip';
+import { getCardColor } from 'Lib/cardColor';
 
 interface Props extends I.ViewComponent {
 	record: any;
@@ -15,8 +16,6 @@ interface Props extends I.ViewComponent {
 	onRemoveFromRow?: (element: HTMLElement) => void;
 	onWeekDragStart: (e: any, record: any, node: HTMLElement, selectedTargets: string[]) => void;
 };
-
-const COLORS = [ 'grey', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'ice', 'teal', 'lime' ];
 
 const WeekCard = (props: Props) => {
 	const { record, subId, targetId, colorRelationKey, canDrag, readonly, getView, rootId, block, onRemoveFromRow, onContext, onWeekDragStart } = props;
@@ -30,12 +29,10 @@ const WeekCard = (props: Props) => {
 	const canEditTask = !readonly && !record.isReadonly && S.Block.isAllowed(record.restrictions, [ I.RestrictionObject.Details ]) && U.Object.isTaskLayout(record.layout);
 	const dateRelation = S.Record.getRelationByKey(view.groupRelationKey);
 	const draggable = canDrag && canWrite(readonly, dateRelation, record);
-	const colorRelation = colorRelationKey ? S.Record.getRelationByKey(colorRelationKey) : null;
-	const color = colorRelation && [ I.RelationType.Select, I.RelationType.MultiSelect ].includes(colorRelation.format)
-		? Relation.getOptions(record[colorRelationKey]).find(it => !it.isArchived && !it.isDeleted && COLORS.includes(it.color))?.color : '';
+	const color = getCardColor(record, colorRelationKey);
 	const cn = [ 'cardContent' ];
 	if (color) {
-		cn.push(`weekColor-${color}`);
+		cn.push(`cardColor-${color}`);
 	};
 
 	const onOpen = (e: any) => {

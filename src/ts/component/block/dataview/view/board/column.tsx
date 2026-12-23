@@ -4,11 +4,13 @@ import { Icon, LoadMore, Cell } from 'Component';
 import Card from './card';
 import { cardInstanceId } from './drag';
 import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
+import { getCardColor } from 'Lib/cardColor';
 import * as I from 'Interface';
 
 interface Props extends I.ViewComponent {
 	id: string;
 	value: any;
+	colorRelationKey?: string;
 	recordIdx?: number;
 	isHiddenEmpty?: () => boolean;
 	onHiddenChange?: () => void;
@@ -37,7 +39,7 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 
 	const { 
 		id, rootId, block, value, isCollection, isHiddenEmpty, getSubId, getView, getLimit, onDragStartColumn, getTarget, onRefRecord, applyObjectOrder,
-		getSearchIds, getKeys, onRecordAdd, onHiddenChange,
+		getSearchIds, getKeys, onRecordAdd, onHiddenChange, colorRelationKey,
 	} = props;
 	const view = getView();
 	const { coverRelationKey, hideIcon } = view;
@@ -51,9 +53,6 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 	const head = {};
 	const cn = [ 'column' ];
 	const cnbg = [];
-	const group = Dataview.getBoardGroup(rootId, block.id, id, isMultiValueGroup);
-	const order = (block.content.groupOrder || []).find(it => it.viewId == view.id);
-	const orderGroup = isMultiValueGroup ? {} : (order?.groups || []).find(it => it.groupId == id) || {};
 	const isAllowedObject = props.isAllowedObject();
 	const details = isObjectGroup ? Dataview.getBoardGroupDetails(rootId, block.id, id, subId) : null;
 	const detailsSubId = details?.subId || subId;
@@ -64,10 +63,12 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 	const offset = useRef(0);
 	const mounted = useRef(true);
 	const loaded = useRef(false);
+	const subscribedKeys = useRef<string[]>([]);
 
-	if (view.groupBackgroundColors) {
+	const columnColor = view.groupBackgroundColors && !Dataview.isEmptyGroup(id) ? getCardColor({ [view.groupRelationKey]: value }, view.groupRelationKey) : '';
+	if (columnColor) {
 		cn.push('withColor');
-		cnbg.push(`bgColor bgColor-${orderGroup.bgColor || group?.bgColor || 'grey'}`);
+		cnbg.push(`bgColor bgColor-${columnColor}`);
 	};
 
 	// "No value" stays mounted to keep its subscription, see Dataview.isGroupHiddenEmpty.
@@ -116,13 +117,15 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 		};
 
 		loaded.current = false;
+		const keys = getKeys(view.id);
+		subscribedKeys.current = keys;
 		const subscribe = (done: () => void) => U.Subscription.destroyList([ subId ], false, () => {
 			if (!mounted.current) { done(); return; };
 			U.Subscription.subscribe({
 				subId,
 				filters: filters.map(it => Dataview.filterMapper(U.Common.objectCopy(it), { rootId })),
 				sorts: sorts.map(it => Dataview.sortMapper(U.Common.objectCopy(it))),
-				keys: getKeys(view.id),
+				keys,
 				sources: target.setOf || [],
 				limit,
 				collectionId: (isCollection ? target.id : ''),
@@ -209,6 +212,15 @@ const BoardColumn = forwardRef<RefProps, Props>((props, ref) => {
 			enqueueColumnOperation(subId, () => new Promise(resolve => U.Subscription.destroyList([ subId ], true, resolve)));
 		};
 	}, []);
+
+	// The selected property may be absent from the view's visible relations.
+	// Keep the window and order while updating the requested detail keys.
+	useEffect(() => {
+		const keys = getKeys(view.id);
+		if (keys.length != subscribedKeys.current.length || keys.some(key => !subscribedKeys.current.includes(key))) {
+			load(false);
+		};
+	}, [ colorRelationKey ]);
 
 	// Only "No value" flips, and the board sizes itself after it renders: tell it about changes, not mounts.
 	// A layout effect, so the board is sized before a drag measures the columns
