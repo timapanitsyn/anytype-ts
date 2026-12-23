@@ -4,7 +4,7 @@
 	.block.blockDataview {
 
 		@each $color in 'grey', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'ice', 'teal', 'lime' {
-			.cardContent.cardColor-#{$color}, .blackboardNode.cardColor-#{$color} { --dataview-card-bg: color-mix(in srgb, var(--color-light-#{$color}) 50%, var(--color-bg-primary)); }
+			.cardContent.cardColor-#{$color}, .blackboardNode.cardColor-#{$color}, .blackboardDrawerCard.cardColor-#{$color} { --dataview-card-bg: color-mix(in srgb, var(--color-light-#{$color}) 50%, var(--color-bg-primary)); }
 		}
 
 		.viewContent {

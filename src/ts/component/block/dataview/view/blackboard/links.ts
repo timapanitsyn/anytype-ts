@@ -1,26 +1,44 @@
 import * as I from 'Interface';
+import sha1 from 'sha1';
+import type { BlackboardConnectionsMode } from './layoutPreference';
 
 // Heart derives relation IDs from the supplied relationKey within each space.
 // Reserving a key makes creation idempotent and avoids matching by translated names.
 export const BLACKBOARD_LINK_KEY = 'blackboardLinks';
 const BLACKBOARD_LINK_NAME = 'Blackboard connections';
+const BOARD_LINK_PREFIX = 'blackboardLinksBoard';
+
+// Heart's unique keys are space-scoped and use a dash as their separator.
+// The board property therefore uses a stable, delimiter-free digest of the board's IDs.
+export const getBlackboardConnectionProperty = (mode: BlackboardConnectionsMode, rootId: string, blockId: string, viewId: string): string => (
+	mode === 'board' ? `${BOARD_LINK_PREFIX}${sha1(JSON.stringify([ rootId, blockId, viewId ]))}` : BLACKBOARD_LINK_KEY
+);
+
+export const isBlackboardLinkKey = (key: string): boolean => key === BLACKBOARD_LINK_KEY || /^blackboardLinksBoard[0-9a-f]{40}$/.test(key);
+
+const getLinkName = (key: string, viewName?: string) => {
+	if (key === BLACKBOARD_LINK_KEY) return BLACKBOARD_LINK_NAME;
+	const suffix = key.slice(BOARD_LINK_PREFIX.length, BOARD_LINK_PREFIX.length + 6);
+	return `${BLACKBOARD_LINK_NAME} · ${viewName?.trim() ? `${viewName.trim()} (${suffix})` : suffix}`;
+};
 
 export const isLinkRelation = (relation: any): boolean => Boolean(relation && !relation._empty_ && !relation.isDeleted &&
 	!relation.isArchived && !relation.isHidden && !(relation.isReadonlyValue ?? relation.relationReadonlyValue) &&
 	(relation.format ?? relation.relationFormat) == I.RelationType.Object &&
 	Number(relation.maxCount ?? relation.relationMaxCount ?? 0) != 1);
 
-export function isBlackboardLinkRelation (relation: any, spaceId: string): boolean {
-	return isLinkRelation(relation) && relation.relationKey === BLACKBOARD_LINK_KEY && relation.spaceId === spaceId &&
+export function isBlackboardLinkRelation (relation: any, spaceId: string, linkKey = BLACKBOARD_LINK_KEY): boolean {
+	return isBlackboardLinkKey(linkKey) && isLinkRelation(relation) && relation.relationKey === linkKey && relation.spaceId === spaceId &&
 		Number(relation.maxCount ?? relation.relationMaxCount ?? 0) === 0 &&
 		!Relation.getArrayValue(relation.objectTypes ?? relation.relationFormatObjectTypes).length;
 };
 
 /** Read-only discovery for the board. Opening the view never creates a property. */
-export function getBlackboardLinkKey (spaceId: string): string {
-	const relation = S.Record.getRelationByKey(BLACKBOARD_LINK_KEY) ||
-		S.Record.getRelations().find(it => it.relationKey === BLACKBOARD_LINK_KEY && it.spaceId === spaceId);
-	return isBlackboardLinkRelation(relation, spaceId) ? BLACKBOARD_LINK_KEY : '';
+export function getBlackboardLinkKey (spaceId: string, linkKey = BLACKBOARD_LINK_KEY): string {
+	if (!isBlackboardLinkKey(linkKey)) return '';
+	const relation = S.Record.getRelationByKey(linkKey) ||
+		S.Record.getRelations().find(it => it.relationKey === linkKey && it.spaceId === spaceId);
+	return isBlackboardLinkRelation(relation, spaceId, linkKey) ? linkKey : '';
 };
 
 export function getLinks (record: any, nextKey: string): string[] {
@@ -48,15 +66,17 @@ interface LinkUpdate {
 	targetId: string;
 	add: boolean;
 	readonly?: boolean;
+	linkKey?: string;
+	viewName?: string;
 };
 
 const pending = new Set<string>();
 
 /** Query the reserved property by its actual key, including records absent from the UI store. */
-function ensureLinkRelation (spaceId: string, create: boolean, callback: (relation: any, error?: string) => void) {
-	const filters = [ { relationKey: 'relationKey', condition: I.FilterCondition.Equal, value: BLACKBOARD_LINK_KEY } ];
+function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string, create: boolean, callback: (relation: any, error?: string) => void) {
+	const filters = [ { relationKey: 'relationKey', condition: I.FilterCondition.Equal, value: linkKey } ];
 	const accept = (relation: any) => {
-		if (!isBlackboardLinkRelation(relation, spaceId) || !relation.id) {
+		if (!isBlackboardLinkRelation(relation, spaceId, linkKey) || !relation.id) {
 			callback(null, translate('blockDataviewBlackboardLinkInvalidProperty'));
 			return;
 		};
@@ -76,8 +96,8 @@ function ensureLinkRelation (spaceId: string, create: boolean, callback: (relati
 			accept(records[0]);
 		} else if (create) {
 			C.ObjectCreateRelation({
-				name: BLACKBOARD_LINK_NAME,
-				relationKey: BLACKBOARD_LINK_KEY,
+				name: getLinkName(linkKey, viewName),
+				relationKey: linkKey,
 				relationFormat: I.RelationType.Object,
 				relationFormatObjectTypes: [],
 				relationMaxCount: 0,
@@ -96,13 +116,17 @@ function ensureLinkRelation (spaceId: string, create: boolean, callback: (relati
 
 /** Read independently of the view filters and use Heart's atomic list delta operation. */
 export function updateLink (params: LinkUpdate, callback: (success: boolean, linkKey?: string) => void) {
-	const { rootId, subId, recordId, targetId, add, readonly } = params;
+	const { rootId, subId, recordId, targetId, add, readonly, linkKey = BLACKBOARD_LINK_KEY, viewName = '' } = params;
 	const record = S.Detail.get(subId, recordId);
 	const spaceId = record.spaceId || S.Detail.get(rootId, rootId).spaceId;
 	const lock = JSON.stringify([ spaceId, recordId ]);
 	const fail = (message: string) => {
 		Preview.toastShow({ text: message });
 		callback(false);
+	};
+	if (!isBlackboardLinkKey(linkKey)) {
+		fail(translate('blockDataviewBlackboardLinkInvalidProperty'));
+		return;
 	};
 	if (!spaceId || !canUpdateLinks(readonly, record) || !recordId || !targetId || recordId == targetId) {
 		fail(translate('blockDataviewBlackboardLinkPermission'));
@@ -115,12 +139,12 @@ export function updateLink (params: LinkUpdate, callback: (success: boolean, lin
 	pending.add(lock);
 	const finish = (success: boolean, message?: string) => {
 		pending.delete(lock);
-		if (success) callback(true, BLACKBOARD_LINK_KEY);
+		if (success) callback(true, linkKey);
 		else fail(message || translate('blockDataviewBlackboardLinkError'));
 	};
 	const read = (checkTarget: boolean, cb: (source: any, target: any) => void) => {
 		const ids = checkTarget ? [ recordId, targetId ] : [ recordId ];
-		const keys = Array.from(new Set([ ...J.Relation.default, BLACKBOARD_LINK_KEY ]));
+		const keys = Array.from(new Set([ ...J.Relation.default, linkKey ]));
 		C.ObjectSearch(spaceId, [ { relationKey: 'id', condition: I.FilterCondition.In, value: ids } ], [], keys, '', 0, ids.length, message => {
 			const source = message.records?.find(r => r.id == recordId);
 			const target = message.records?.find(r => r.id == targetId);
@@ -136,12 +160,12 @@ export function updateLink (params: LinkUpdate, callback: (success: boolean, lin
 			finish(false, translate('blockDataviewBlackboardLinkPermission'));
 			return;
 		};
-		ensureLinkRelation(spaceId, add, (relation, error) => {
+		ensureLinkRelation(spaceId, linkKey, viewName, add, (relation, error) => {
 			if (!relation) {
 				finish(false, error);
 				return;
 			};
-			const operation = linkOperation(BLACKBOARD_LINK_KEY, getLinks(source, BLACKBOARD_LINK_KEY), recordId, targetId, add);
+			const operation = linkOperation(linkKey, getLinks(source, linkKey), recordId, targetId, add);
 			if (!operation) {
 				finish(false);
 				return;
@@ -156,7 +180,7 @@ export function updateLink (params: LinkUpdate, callback: (success: boolean, lin
 					return;
 				};
 				read(false, latest => {
-					const values = getLinks(latest, BLACKBOARD_LINK_KEY);
+					const values = getLinks(latest, linkKey);
 					finish(values.includes(targetId) == add, translate('blockDataviewBlackboardLinkConflict'));
 				});
 			});

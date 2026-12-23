@@ -1,12 +1,18 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import BlackboardDrawer, { selectBlackboardDrawerRecords } from './drawer';
+import * as I from 'Interface';
+import BlackboardCard, { getBlackboardCardRelations } from './card';
+import BlackboardDrawer, { blackboardDrawerCardRowHeight, selectBlackboardDrawerRecords } from './drawer';
 
 vi.mock('Component', async () => ({
 	Filter: React.forwardRef(() => React.createElement('input')),
 	Icon: () => null,
 	IconObject: ({ object }) => React.createElement('span', { 'data-record-id': object.id }),
+	ObjectName: ({ object }) => React.createElement('span', null, object.name),
+	Cell: React.forwardRef<any, any>(({ elementId, readonly, relationKey }) => React.createElement('div', {
+		id: elementId, 'data-readonly': readonly, 'data-relation': relationKey,
+	})),
 }));
 
 vi.mock('react-virtualized', async importOriginal => ({
@@ -19,6 +25,10 @@ const records = Array.from({ length: 10_000 }, (_, index) => ({
 	name: index < 2 ? 'Same name' : `Object ${index}`,
 }));
 const placed = new Set([ 'object-0', 'object-3' ]);
+const cardProps = {
+	rootId: 'root', blockId: 'block', subId: 'subscription', relationKeys: [], readonly: true,
+	viewProps: { readonly: true, getView: () => ({} as I.View), loadData: vi.fn() },
+};
 
 describe('Blackboard object drawer', () => {
 	beforeEach(() => {
@@ -27,12 +37,17 @@ describe('Blackboard object drawer', () => {
 			String: { sprintf: (template, name) => `${template} ${name}` },
 		});
 		vi.stubGlobal('translate', key => key);
+		vi.stubGlobal('Relation', {
+			cellId: (prefix, key, recordId) => [ prefix, key, recordId ].join('-'),
+			getOptions: () => [ { color: 'blue' } ],
+		});
+		vi.stubGlobal('S', { Record: { getRelationByKey: key => ({ id: key, format: I.RelationType.Select }) } });
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
 	it('virtualizes a 10,000-object drawer with the existing List component', () => {
 		const markup = renderToStaticMarkup(React.createElement(BlackboardDrawer, {
-			records, placedIds: placed, onLocate: vi.fn(),
+			records, placedIds: placed, cardProps, colorRelationKey: '', onLocate: vi.fn(),
 		}));
 		const visible = markup.match(/data-record-id=/g) || [];
 		expect(visible.length).toBeGreaterThan(0);
@@ -42,6 +57,37 @@ describe('Blackboard object drawer', () => {
 		expect(markup).not.toContain('data-record-id="object-9999"');
 		expect(markup).not.toContain('blackboardDrawerAction');
 		expect(markup).toContain('draggable="true"');
+		expect(markup).toContain('blackboardDrawerCard');
+		expect(markup).not.toContain('blackboardNode');
+	});
+
+	it('uses the canvas card, shared color and separate read-only cell anchors in the configured property order', () => {
+		const record = records[1];
+		const props = { ...cardProps, relationKeys: [ 'status', 'description' ] };
+		const markup = renderToStaticMarkup(React.createElement(BlackboardDrawer, {
+			records: [ record ], placedIds: placed, cardProps: props, colorRelationKey: 'status', onLocate: vi.fn(),
+		}));
+		const canvas = renderToStaticMarkup(React.createElement(BlackboardCard, { ...props, record }));
+		expect(markup).toContain('cardColor-blue');
+		expect(markup).toContain('blackboardCardContent');
+		expect(markup).toContain('id="blackboard-subscription-drawer-status-object-1" data-readonly="true"');
+		expect(markup.indexOf('data-relation="status"')).toBeLessThan(markup.indexOf('data-relation="description"'));
+		expect(canvas).toContain('id="blackboard-subscription-status-object-1"');
+		expect(markup).not.toContain('id="blackboard-subscription-status-object-1"');
+	});
+
+	it('matches row height to the currently available visible properties, including large property sets', () => {
+		const properties = Array.from({ length: 20 }, (_, i) => `property-${i}`);
+		vi.stubGlobal('S', { Record: { getRelationByKey: key => key === 'missing' ? undefined : ({ id: key, isHidden: key === 'hidden' }) } });
+		const visible = getBlackboardCardRelations([ 'name', ...properties, 'missing', 'hidden' ]);
+		expect(visible).toEqual(properties);
+		expect(blackboardDrawerCardRowHeight(visible.length)).toBe(550);
+		expect(blackboardDrawerCardRowHeight(0)).toBe(46);
+		const markup = renderToStaticMarkup(React.createElement(BlackboardDrawer, {
+			records: [ records[1] ], placedIds: placed, cardProps: { ...cardProps, relationKeys: visible }, colorRelationKey: '', onLocate: vi.fn(),
+		}));
+		expect(markup).toContain('height:550px');
+		expect(markup.match(/data-relation=/g)).toHaveLength(20);
 	});
 
 	it('both tabs respect the records already filtered by the active dataview subscription', () => {

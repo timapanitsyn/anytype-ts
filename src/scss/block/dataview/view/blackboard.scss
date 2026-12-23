@@ -26,6 +26,7 @@
 	.blackboardDrawerListHost { flex: 1 1 auto; min-height: 0; overflow: hidden; margin: 4px 0px 6px; }
 	.blackboardDrawerList { overscroll-behavior: contain; outline: none; }
 	.blackboardDrawerRow { padding: 0px 8px; }
+	.blackboardDrawerRow.isCardRow { padding: 4px 8px; }
 	.blackboardDrawerItem { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0px 5px 0px 8px; border-radius: 6px; }
 	.blackboardDrawerItem.isDraggable { cursor: grab; }
 	.blackboardDrawerItem.isPlaced { cursor: pointer; }
@@ -34,6 +35,10 @@
 	.blackboardDrawerName { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
 	button.blackboardDrawerName { padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; height: 100%; }
 	.blackboardDrawerItem > .icon.commonTick { color: var(--color-text-secondary); margin: 0 5px; }
+	.blackboardDrawerItem.blackboardDrawerCard {
+		position: relative; display: block; height: 100%; padding: 0; border: 1px solid var(--color-shape-secondary); border-radius: 8px;
+		background: var(--dataview-card-bg, var(--color-bg-primary)); user-select: none;
+	}
 	.blackboardDrawerEmpty { padding: 20px 16px; text-align: center; color: var(--color-text-secondary); }
 	button:focus-visible { outline: 1px solid var(--color-system-accent-100); outline-offset: -1px; }
 }
@@ -90,15 +95,23 @@
 	.blackboardPort[data-side='bottom'] { left: 50%; top: 100%; }
 	.blackboardSelection { position: absolute; pointer-events: none; border: 1px solid var(--color-control-accent); background: var(--color-shape-highlight-light); }
 	.blackboardControls {
-		position: absolute; z-index: 5; bottom: 12px; left: 50%; transform: translateX(-50%);
-		max-width: calc(100% - 48px); display: flex; align-items: center; gap: 4px; padding: 4px;
+		position: absolute; z-index: 5; bottom: 12px; right: 28px;
+		max-width: calc(100% - 40px); display: flex; align-items: center; gap: 4px; padding: 4px;
 		border: 1px solid var(--color-shape-secondary); border-radius: 8px; background: var(--color-bg-primary);
 		box-shadow: 0 4px 10px rgba(0,0,0,.1); white-space: nowrap;
 	}
+	.blackboardDrawer.isOpen + .blackboardControls { max-width: calc(100% - 328px); }
 	.blackboardControls button { font: inherit; color: var(--color-text-primary); border: 0; background: transparent; border-radius: 4px; cursor: pointer; padding: 4px 7px; overflow: hidden; text-overflow: ellipsis; }
+	.blackboardControls button:not(.blackboardSelectionAction) { flex-shrink: 0; }
+	.blackboardControls .blackboardFit { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
+	.blackboardControls .blackboardSelectionAction { min-width: 0; }
 	.blackboardControls button:hover { background: var(--color-shape-highlight-medium); }
 	.blackboardControls button:disabled { opacity: .5; cursor: default; }
-	.blackboardControls > span { font-size: 12px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+	.blackboardControls > span { flex-shrink: 0; font-size: 12px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+	@container (max-width: 520px) {
+		.blackboardDrawer.isOpen .blackboardDrawerPanel { bottom: 56px; }
+		.blackboardDrawer.isOpen + .blackboardControls { max-width: calc(100% - 40px); }
+	}
 	.blackboardResize {
 		position: absolute; bottom: 0; right: 0; z-index: 5; cursor: ns-resize; touch-action: none;
 		padding: 0; border: 0; background: var(--color-bg-primary); opacity: 0; transition: $transitionAllCommon;

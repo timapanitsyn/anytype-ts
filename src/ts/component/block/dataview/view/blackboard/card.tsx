@@ -4,7 +4,7 @@ import * as I from 'Interface';
 import { canWrite } from '../calendar/week';
 import { useCardTitleTooltip } from '../cardTitleTooltip';
 
-interface Props {
+export interface BlackboardCardProps {
 	rootId: string;
 	blockId: string;
 	subId: string;
@@ -12,16 +12,23 @@ interface Props {
 	relationKeys: string[];
 	readonly: boolean;
 	viewProps: I.ViewComponent;
+	preview?: boolean;
 };
 
-const BlackboardCard = ({ rootId, subId, record, relationKeys, readonly, viewProps }: Props) => {
+export const getBlackboardCardRelations = (relationKeys: string[]) => relationKeys.filter(key => {
+	if (key === 'name') return false;
+	const relation = S.Record.getRelationByKey(key);
+	return relation && !relation.isDeleted && !relation.isArchived && !relation.isHidden;
+});
+
+const BlackboardCard = ({ rootId, subId, record, relationKeys, readonly, viewProps, preview = false }: BlackboardCardProps) => {
 	const [ revision, setRevision ] = useState(0);
 	const cells = useRef(new Map<string, I.CellRef>());
 	const tooltip = useCardTitleTooltip('.name');
 	const { getView, block, isInline } = viewProps;
 	const view = getView();
-	const idPrefix = `blackboard-${subId}`;
-	const cannotEdit = readonly || !U.Space.canMyParticipantWrite(record.spaceId) || record.isArchived || record.isDeleted;
+	const idPrefix = `blackboard-${subId}${preview ? '-drawer' : ''}`;
+	const cannotEdit = preview || readonly || !U.Space.canMyParticipantWrite(record.spaceId) || record.isArchived || record.isDeleted;
 
 	const onCellChange = (id: string, key: string, value: any, callback?: (message: any) => void) => {
 		const relation = S.Record.getRelationByKey(key);
@@ -48,9 +55,8 @@ const BlackboardCard = ({ rootId, subId, record, relationKeys, readonly, viewPro
 				<ObjectName object={record} />
 			</div>
 			<div className="blackboardCardFields" onWheel={e => { if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) e.stopPropagation(); }}>
-				{relationKeys.filter(key => key != 'name').map(key => {
+			{getBlackboardCardRelations(relationKeys).map(key => {
 					const relation = S.Record.getRelationByKey(key);
-					if (!relation || relation.isDeleted || relation.isArchived || relation.isHidden) return null;
 					const editable = canWrite(cannotEdit, relation, record);
 					const id = Relation.cellId(idPrefix, key, record.id);
 					return (
@@ -63,8 +69,8 @@ const BlackboardCard = ({ rootId, subId, record, relationKeys, readonly, viewPro
 								iconSize={16} size={16} arrayLimit={2}
 								tooltipParam={{ text: relation.name, typeX: I.MenuDirection.Left }}
 								ref={ref => { if (ref) cells.current.set(key, ref); else cells.current.delete(key); }}
-								onCellChange={onCellChange}
-								onClick={e => {
+								onCellChange={preview ? undefined : onCellChange}
+								onClick={preview ? undefined : e => {
 									e.stopPropagation();
 									if (U.Common.checkAuxButton(e) || e.shiftKey) return;
 									cells.current.get(key)?.onClick?.(e);

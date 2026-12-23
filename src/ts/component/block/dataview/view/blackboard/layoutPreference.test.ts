@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Storage from 'Lib/storage';
 import GraphLayout from '../graphLayout';
-import { getBlackboardPreferenceKey, isBlackboardEnabled, setBlackboardEnabled, getBlackboardColorRelationKey, setBlackboardColorRelationKey, useBlackboardColorRelationKey } from './layoutPreference';
+import { getBlackboardPreferenceKey, isBlackboardEnabled, setBlackboardEnabled, getBlackboardColorRelationKey, setBlackboardColorRelationKey, useBlackboardColorRelationKey, getBlackboardConnectionsMode, setBlackboardConnectionsMode, useBlackboardConnectionsMode } from './layoutPreference';
 import { readBlackboard, writeBlackboard } from './model';
 
 vi.mock('Lib/storage', () => ({ default: { get: vi.fn(), set: vi.fn(), getAccountId: vi.fn() } }));
@@ -81,5 +81,29 @@ describe('Blackboard layout preference', () => {
 		expect(readBlackboard(key)).toMatchObject({ enabled: true, height: 650, positions: layout.positions });
 		data.set(`${key}:cardColor`, 123);
 		expect(getBlackboardColorRelationKey(key)).toBe('');
+	});
+
+	it('stores Shared or This board only independently for each view and keeps geometry and routes during toggles', () => {
+		const key = getBlackboardPreferenceKey('root', 'block', 'view');
+		const otherKey = getBlackboardPreferenceKey('root', 'block', 'other');
+		const eventHandler = vi.fn();
+		window.addEventListener('blackboardLayoutChanged', eventHandler);
+		const layout = { ...readBlackboard(key), enabled: true, positions: { object: { x: 32, y: 64 } }, routes: { route: { from: 'left', to: 'right' } } } as ReturnType<typeof readBlackboard>;
+		writeBlackboard(key, layout);
+		const Indicator = () => React.createElement('span', null, useBlackboardConnectionsMode(key));
+		const render = () => renderToStaticMarkup(React.createElement(Indicator));
+		expect(render()).toBe('<span>shared</span>');
+		setBlackboardConnectionsMode(key, 'board');
+		expect(render()).toBe('<span>board</span>');
+		expect(getBlackboardConnectionsMode(otherKey)).toBe('shared');
+		expect(eventHandler.mock.calls[0][0].detail).toBe(key);
+		setBlackboardColorRelationKey(key, 'status');
+		writeBlackboard(key, { ...layout, height: 650 });
+		setBlackboardConnectionsMode(key, 'shared');
+		expect(render()).toBe('<span>shared</span>');
+		expect(readBlackboard(key)).toMatchObject({ height: 650, positions: layout.positions, routes: layout.routes });
+		expect(getBlackboardColorRelationKey(key)).toBe('status');
+		data.set(`${key}:connections`, 'invalid');
+		expect(getBlackboardConnectionsMode(key)).toBe('shared');
 	});
 });

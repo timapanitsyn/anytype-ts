@@ -5,9 +5,9 @@ import * as I from 'Interface';
 import { getCardColor } from 'Lib/cardColor';
 import BlackboardDrawer, { blackboardObjectDragType } from './drawer';
 import BlackboardCard from './card';
-import { canUpdateLinks, getBlackboardLinkKey, getLinks, updateLink } from './links';
+import { canUpdateLinks, getBlackboardConnectionProperty, getBlackboardLinkKey, getLinks, isBlackboardLinkKey, updateLink } from './links';
 import { BlackboardState, MAX_HEIGHT, MIN_HEIGHT, clampHeight, getBlackboardQuery, getBlackboardCardKeys } from './model';
-import { getBlackboardPreferenceKey, useBlackboardColorRelationKey } from './layoutPreference';
+import { getBlackboardPreferenceKey, useBlackboardColorRelationKey, useBlackboardConnectionsMode } from './layoutPreference';
 import {
 	Camera, Point, Rect, PortSide, Route, SIDES, DEFAULT_CAMERA, CARD_WIDTH, CARD_HEIGHT,
 	autoRoute, availableCard, cardRect, edgeCurve, edgeKey, fitCamera, magneticTarget, overlaps,
@@ -41,6 +41,7 @@ interface Gesture {
 	moved: boolean;
 	additive: boolean;
 	openOnClick: boolean;
+	connectionKey?: string;
 };
 
 interface Preview {
@@ -77,9 +78,15 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const [ preview, setPreview ] = useState<Preview>({});
 	const [ busyLink, setBusyLink ] = useState(false);
 	const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-	const nextKey = getBlackboardLinkKey(S.Common.space);
-	const relationKeys = (props.getVisibleRelations?.() || []).map(it => it.relationKey).filter(key => key !== 'name' && key !== nextKey);
-	const preferenceKey = getBlackboardPreferenceKey(rootId, block.id, props.getView()?.id || '');
+	const view = props.getView();
+	const viewId = view?.id || '';
+	const preferenceKey = getBlackboardPreferenceKey(rootId, block.id, viewId);
+	const connectionsMode = useBlackboardConnectionsMode(preferenceKey);
+	const requestedKey = useMemo(() => getBlackboardConnectionProperty(connectionsMode, rootId, block.id, viewId), [ connectionsMode, rootId, block.id, viewId ]);
+	const activeConnectionKey = useRef(requestedKey);
+	activeConnectionKey.current = requestedKey;
+	const nextKey = getBlackboardLinkKey(S.Common.space, requestedKey);
+	const relationKeys = (props.getVisibleRelations?.() || []).map(it => it.relationKey).filter(key => key !== 'name' && !isBlackboardLinkKey(key));
 	const preferredColor = useBlackboardColorRelationKey(preferenceKey);
 	const { colorRelationKey, keys } = getBlackboardCardKeys(props, relationKeys, nextKey, preferredColor);
 	const keysSignature = JSON.stringify(keys);
@@ -117,7 +124,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 					const route = state.routes?.[JSON.stringify([ nextKey, key ])] || autoRoute(rect, rects[to]);
 					usePort(id, route.from);
 					usePort(to, route.to);
-					edges.push({ id: key, from: id, to, route, ...edgeCurve(rect, rects[to], route) });
+					edges.push({ id: JSON.stringify([ nextKey, key ]), from: id, to, route, ...edgeCurve(rect, rects[to], route) });
 				};
 			};
 		};
@@ -226,11 +233,11 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 			return;
 		};
 		setBusyLink(true);
-		updateLink({ rootId, blockId: block.id, subId, recordId: from, targetId: to, add, readonly }, (success, linkKey) => {
+		updateLink({ rootId, blockId: block.id, subId, recordId: from, targetId: to, add, readonly, linkKey: requestedKey, viewName: view?.name }, (success, linkKey) => {
 			setBusyLink(false);
 			if (success && linkKey) {
 				saveRoute(linkKey);
-				setSelectedEdgeId('');
+				if (activeConnectionKey.current === requestedKey) setSelectedEdgeId('');
 			};
 		});
 	};
@@ -271,6 +278,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 		setSelectedEdgeId('');
 		gesture.current = {
 			pointerId: event.pointerId, kind, start: localPoint(event), camera: initialCamera, id, side, direction,
+			connectionKey: kind === 'connect' ? requestedKey : undefined,
 			selection: selected, additive, moved: false, openOnClick: Boolean(target.closest('.blackboardCardName > .name')),
 			rects: kind === 'move' ? Object.fromEntries([...selected].filter(key => rects[key]).map(key => [ key, rects[key] ])) : kind === 'resize' ? { [id]: rects[id] } : undefined,
 		};
@@ -329,7 +337,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 				const world = { ...worldPoint(rect, drag.camera), width: rect.width / drag.camera.zoom, height: rect.height / drag.camera.zoom };
 				setSelection(new Set([ ...drag.selection, ...Object.keys(rects).filter(id => overlaps(world, rects[id])) ]));
 			};
-			if (value.connection?.target) {
+			if (value.connection?.target && drag.connectionKey === requestedKey) {
 				const { id, side } = value.connection.target;
 				mutateLink(drag.id, id, { from: drag.side, to: side }, true);
 			};
@@ -395,6 +403,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 		};
 	}, []);
 	useEffect(() => { finish(false); load(); }, [ desiredSignature ]);
+	useEffect(() => { finish(false); setSelectedEdgeId(''); }, [ requestedKey ]);
 
 	const grid = gridInterval(camera.zoom) * camera.zoom;
 	const commonProps = { rootId, blockId: block.id, subId, relationKeys, readonly: readonly || !subscriptionReady, viewProps: props };
@@ -462,18 +471,22 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 				</div>
 				{preview.selectionRect && <div className="blackboardSelection" style={{ left: preview.selectionRect.x, top: preview.selectionRect.y, width: preview.selectionRect.width, height: preview.selectionRect.height }} />}
 			</div>
-			<BlackboardDrawer records={subscriptionReady ? records : []} placedIds={placedIds} onLocate={onLocate} />
+			<BlackboardDrawer records={subscriptionReady ? records : []} placedIds={placedIds} cardProps={commonProps}
+				colorRelationKey={colorRelationKey} onLocate={onLocate} />
 			<div className="blackboardControls">
-				<button type="button" onClick={fit}>{translate('blockDataviewBlackboardFit')}</button>
+				<button type="button" className="blackboardFit" aria-label={translate('blockDataviewBlackboardFit')}
+					title={translate('blockDataviewBlackboardFit')} onClick={fit}>
+					<Icon name="type/scan" size={18} />
+				</button>
 				<button type="button" aria-label={translate('blockDataviewBlackboardZoomOut')} onClick={() => zoom(1 / 1.2)}>&minus;</button>
 				<span>{Math.round(camera.zoom * 100)}%</span>
 				<button type="button" aria-label={translate('blockDataviewBlackboardZoomIn')} onClick={() => zoom(1.2)}>+</button>
-				{selectedEdge && <button type="button" disabled={busyLink || !canUpdateLinks(readonly, objects.get(selectedEdge.from))}
+				{selectedEdge && <button type="button" className="blackboardSelectionAction" disabled={busyLink || !canUpdateLinks(readonly, objects.get(selectedEdge.from))}
 					onClick={() => mutateLink(selectedEdge.from, selectedEdge.to, null, false)}>
 					{translate('blockDataviewBlackboardRemoveLink')} &middot; {U.Object.name(objects.get(selectedEdge.from))} &rarr; {U.Object.name(objects.get(selectedEdge.to))}
 				</button>}
 				{!selectedEdge && Array.from(selection).some(id => objects.has(id) && state.positions[id]) &&
-					<button type="button" onClick={removeSelection}>{translate('blockDataviewBlackboardRemove')}</button>}
+					<button type="button" className="blackboardSelectionAction" onClick={removeSelection}>{translate('blockDataviewBlackboardRemove')}</button>}
 			</div>
 			{isInline && (
 				<button type="button" className="blackboardResize" aria-label={translate('blockDataviewBlackboardResize')}

@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AutoSizer, List } from 'react-virtualized';
 import { Filter, Icon, IconObject } from 'Component';
+import { getCardColor } from 'Lib/cardColor';
+import BlackboardCard, { BlackboardCardProps, getBlackboardCardRelations } from './card';
 
 export const blackboardObjectDragType = 'application/x-anytype-blackboard-object';
 
@@ -13,6 +15,8 @@ export interface BlackboardDrawerRecord {
 interface Props {
 	records: readonly BlackboardDrawerRecord[];
 	placedIds: ReadonlySet<string> | readonly string[];
+	cardProps: Omit<BlackboardCardProps, 'record' | 'preview'>;
+	colorRelationKey: string;
 	readOnly?: boolean;
 	onLocate(id: string): void;
 	onDragStart?(id: string, event: React.DragEvent<HTMLDivElement>): void;
@@ -27,7 +31,10 @@ export const selectBlackboardDrawerRecords = (records: readonly BlackboardDrawer
 		(!search || U.Object.name(record).toLocaleLowerCase().includes(search)));
 };
 
-const BlackboardDrawer = ({ records, placedIds, readOnly = false, onLocate, onDragStart, onDragEnd }: Props) => {
+// Matches the compact preview's title, padding, border, row gap and single-line properties.
+export const blackboardDrawerCardRowHeight = (relationCount: number) => 46 + (relationCount ? 4 + relationCount * 25 : 0);
+
+const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, readOnly = false, onLocate, onDragStart, onDragEnd }: Props) => {
 	const [ open, setOpen ] = useState(true);
 	const [ query, setQuery ] = useState('');
 	const [ tab, setTab ] = useState<Tab>('unplaced');
@@ -38,6 +45,9 @@ const BlackboardDrawer = ({ records, placedIds, readOnly = false, onLocate, onDr
 	const placed = open ? new Set(placedIds) : null;
 	const search = query.trim();
 	const rows = open ? selectBlackboardDrawerRecords(records, placed, tab, search) : [];
+	const previewCards = tab === 'unplaced';
+	const relationCount = previewCards ? getBlackboardCardRelations(cardProps.relationKeys).length : 0;
+	const rowHeight = previewCards ? blackboardDrawerCardRowHeight(relationCount) : 36;
 	const toggleLabel = translate(open ? 'blockDataviewBlackboardDrawerHide' : 'blockDataviewBlackboardDrawerShow');
 	const searchLabel = translate('blockDataviewBlackboardDrawerSearch');
 
@@ -59,12 +69,15 @@ const BlackboardDrawer = ({ records, placedIds, readOnly = false, onLocate, onDr
 		const draggable = !isPlaced && !readOnly;
 		const name = U.Object.name(record);
 		const actionLabel = U.String.sprintf(translate(isPlaced ? 'blockDataviewBlackboardDrawerLocate' : 'blockDataviewBlackboardDrawerPlace'), name);
+		const color = previewCards ? getCardColor(record, colorRelationKey) : '';
+		const cardClass = previewCards ? ` blackboardDrawerCard${color ? ` cardColor-${color}` : ''}` : '';
 
 		return (
-			<div key={key} style={style} className="blackboardDrawerRow">
+			<div key={key} style={style} className={`blackboardDrawerRow${previewCards ? ' isCardRow' : ''}`}>
 				<div
 					key={record.id}
-					className={`blackboardDrawerItem${isPlaced ? ' isPlaced' : ''}${draggable ? ' isDraggable' : ''}`}
+					className={`blackboardDrawerItem${isPlaced ? ' isPlaced' : ''}${draggable ? ' isDraggable' : ''}${cardClass}`}
+					title={previewCards ? name : undefined}
 					draggable={draggable}
 					onDragStart={event => {
 						if (!draggable) {
@@ -81,13 +94,17 @@ const BlackboardDrawer = ({ records, placedIds, readOnly = false, onLocate, onDr
 						onLocate(record.id);
 					} : undefined}
 				>
-					<IconObject object={record} size={20} noClick={true} />
-					{isPlaced ? (
-						<button type="button" className="blackboardDrawerName" title={actionLabel} aria-label={actionLabel}>
-							{name}
-						</button>
-					) : <span className="blackboardDrawerName" title={name}>{name}</span>}
-					{isPlaced && <Icon name="common/tick" size={16} />}
+					{previewCards ? <BlackboardCard {...cardProps} record={record} readonly={true} preview={true} /> : (
+						<>
+							<IconObject object={record} size={20} noClick={true} />
+							{isPlaced ? (
+								<button type="button" className="blackboardDrawerName" title={actionLabel} aria-label={actionLabel}>
+									{name}
+								</button>
+							) : <span className="blackboardDrawerName" title={name}>{name}</span>}
+							{isPlaced && <Icon name="common/tick" size={16} />}
+						</>
+					)}
 				</div>
 			</div>
 		);
@@ -148,7 +165,7 @@ const BlackboardDrawer = ({ records, placedIds, readOnly = false, onLocate, onDr
 									width={width}
 									height={height}
 									rowCount={rows.length}
-									rowHeight={36}
+									rowHeight={rowHeight}
 									rowRenderer={rowRenderer}
 									overscanRowCount={8}
 								/>

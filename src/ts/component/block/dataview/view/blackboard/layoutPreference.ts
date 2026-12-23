@@ -58,3 +58,26 @@ export const setBlackboardColorRelationKey = (key: string, relationKey: string) 
 };
 
 export const useBlackboardColorRelationKey = (key: string) => useBlackboardPreference(key, getBlackboardColorRelationKey);
+
+export type BlackboardConnectionsMode = 'shared' | 'board';
+
+// Independent of geometry and card color, so a delayed canvas save cannot change modes.
+export const getBlackboardConnectionsMode = (key: string): BlackboardConnectionsMode => {
+	try {
+		return Storage.get(`${key}:connections`, true) === 'board' ? 'board' : 'shared';
+	} catch {
+		return 'shared';
+	};
+};
+
+export const setBlackboardConnectionsMode = (key: string, mode: BlackboardConnectionsMode) => {
+	if (getBlackboardConnectionsMode(key) === mode) return;
+	try {
+		Storage.set(`${key}:connections`, mode, true);
+	} catch (error) {
+		console.warn('[Blackboard] Could not persist connections mode', error);
+	};
+	window.dispatchEvent(new CustomEvent(layoutEvent, { detail: key }));
+};
+
+export const useBlackboardConnectionsMode = (key: string) => useBlackboardPreference(key, getBlackboardConnectionsMode);
