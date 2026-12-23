@@ -321,6 +321,10 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 						<div className="head">
 							{showNoDate && (
 								<div className="item noDate">
+									<span className="noDateLabel">
+										{translate('blockDataviewCalendarNoDate')}
+										{noDateCollapsed && noDateCount?.scope == weekInstanceId ? ` (${noDateCount.count})` : ''}
+									</span>
 									<button type="button" className="noDateToggle" aria-expanded={!noDateCollapsed}
 										aria-label={noDateToggleLabel} title={noDateToggleLabel}
 										onMouseDown={e => e.stopPropagation()}
@@ -330,10 +334,6 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 										}}>
 										<Icon name="arrow/doubleChevron" size={24} />
 									</button>
-									<span className="noDateLabel">
-										{translate('blockDataviewCalendarNoDate')}
-										{noDateCollapsed && noDateCount?.scope == weekInstanceId ? ` (${noDateCount.count})` : ''}
-									</span>
 								</div>
 							)}
 							{days.map((item, i) => {
