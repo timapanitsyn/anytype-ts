@@ -55,3 +55,9 @@ TypeScript, Biome, ESLint, 119 focused tests and 47 fixture assertions passed. A
 Built with bun run build and electron-builder --windows --x64 --publish never, using the cached Electron 45.5.0 x64 archive. Installer Anytype-Kanban-Calendar-v8-0.58.0-x64.exe (269939628 bytes) in _buildtools/kanban-calendar-v8. SHA-256 604CA22AEF7A122B0D3C0456A41ECDD75E5DC88E03321F38EB14E8AFD4EA495E. SHA-512 matched latest.yml. Bundled JS, CSS and Heart matched the build. Heart unchanged from v5. Electron Node-mode check v24.22.3 exited 0.
 
 TypeScript, Biome, ESLint and 171 focused tests passed. Full suite recorded 2775 passes, 60 skips and the same 102 failing test names as the baseline. Chromium fixtures covered Week headers, widths, pinned labels, focus and scroll synchronization. Compiled CSS in an isolated fixture showed both 20 px controls inset 6 px from the inner right edge. Overlapping corner variants are design studies only. No installation, account access or live performance measurements.
+
+## Windows v9 – 4192ac6
+
+Same build commands as v8, output directory _buildtools/kanban-calendar-v9. Installer Anytype-Kanban-Calendar-v9-0.58.0-x64.exe (269939565 bytes). SHA-256 FD98849CE6313A2FC4271949A971A1F254709FF355156E4103B654530303EF20. SHA-512 matched latest.yml. Bundled CSS matched the tested build. Bundled main.js and Heart matched v8. Electron Node-mode check v24.22.3 exited 0.
+
+X08. Six Chromium measurements with production CSS in isolated fixtures gave 6 px top and right insets for 20 px controls. 118 focused tests passed. Full suite recorded 2775 passes, 60 skips and the same 102 failing test names as the baseline. No installation or account access.
