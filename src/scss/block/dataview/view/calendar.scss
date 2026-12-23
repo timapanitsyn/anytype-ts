@@ -218,7 +218,7 @@
 				.cellContent.c-select .tagItem { @include text-small; margin-bottom: 0px; max-width: 100%; }
 				.cellContent.c-object .over, .cellContent.c-file .over { height: 20px; display: flex; }
 			}
-			.weekLoadMore .loadMore { cursor: pointer; margin: 0px; padding: 2px; position: relative; z-index: 1; }
+			.weekLoadMore .loadMore { cursor: pointer; margin: 0px; position: relative; z-index: 1; }
 			.weekNotice button { border: 0px; background: none; font: inherit; color: var(--color-text-secondary); }
 			.weekGroups { display: flex; flex-flow: column; flex: 1 0 auto; }
 			.weekGroup { display: flex; flex-flow: column; }
