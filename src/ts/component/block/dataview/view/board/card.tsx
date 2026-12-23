@@ -5,6 +5,7 @@ import * as I from 'Interface';
 import { cardInstanceId, boardSelectionId } from './drag';
 import { canWrite } from '../calendar/week';
 import { isMultiValueBoardFormat } from 'Lib/boardGrouping';
+import { useCardTitleTooltip } from '../cardTitleTooltip';
 
 interface Props extends I.ViewComponent {
 	id: string;
@@ -20,6 +21,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 		onDragStartCard, onCellClick, onRemoveCard, readonly, getKeys,
 	} = props;
 	const nodeRef = useRef(null);
+	const titleTooltip = useCardTitleTooltip('.cellContent.isName div.name');
 	const [ isEditing, setIsEditing ] = useState(false);
 	const { config } = S.Common;
 	const view = getView();
@@ -157,7 +159,7 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 							viewType={view.type}
 							idPrefix={idPrefix}
 							arrayLimit={2}
-							tooltipParam={{ text: relation.name, typeX: I.MenuDirection.Left }}
+							tooltipParam={isName ? {} : { text: relation.name, typeX: I.MenuDirection.Left }}
 							onClick={e => onCellClickHandler(e, relation)}
 							iconSize={iconSize}
 							size={iconSize}
@@ -192,7 +194,10 @@ const BoardCard = forwardRef<I.RowRef, Props>((props, ref) => {
 				id={`record-${instanceId}`}
 				className={cn.join(' ')} 
 				draggable={!readonly}
-				onDragStart={onDragStartCardHandler}
+				onMouseMove={titleTooltip.onMouseMove}
+				onMouseOut={titleTooltip.onMouseOut}
+				onMouseDownCapture={titleTooltip.clear}
+				onDragStart={e => { titleTooltip.clear(); onDragStartCardHandler(e); }}
 				onClick={e => onClick(e)}
 				onContextMenuCapture={e => onContext(e, record.id, subId, selectionId)}
 				{...U.Common.dataProps({ id: record.id })}

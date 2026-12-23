@@ -3,6 +3,7 @@ import { Cell, Icon, IconObject, ObjectName, DropTarget, SelectionTarget } from 
 import * as I from 'Interface';
 import { canWrite, weekRelations } from './week';
 import { weekSelectionId } from '../board/drag';
+import { useCardTitleTooltip } from '../cardTitleTooltip';
 
 interface Props extends I.ViewComponent {
 	record: any;
@@ -21,6 +22,7 @@ const WeekCard = (props: Props) => {
 	const { record, subId, targetId, colorRelationKey, canDrag, readonly, getView, rootId, block, onRemoveFromRow, onContext, onWeekDragStart } = props;
 	const view = getView();
 	const nodeRef = useRef<HTMLDivElement>(null);
+	const titleTooltip = useCardTitleTooltip('.weekCardName > .name');
 	const pressOnRemove = useRef(false);
 	const relations = weekRelations(props);
 	const idPrefix = `week-${targetId}`;
@@ -41,6 +43,7 @@ const WeekCard = (props: Props) => {
 		U.Object.openConfig(e, record);
 	};
 	const onDragStart = (e: React.DragEvent<HTMLDivElement>) => {
+		titleTooltip.clear();
 		if (!draggable || pressOnRemove.current || !nodeRef.current) {
 			e.preventDefault();
 			e.stopPropagation();
@@ -106,7 +109,10 @@ const WeekCard = (props: Props) => {
 		<div ref={nodeRef} id={`record-${targetId}`} className="record weekCard" draggable={draggable}
 			{...U.Common.dataProps({ id: record.id })}
 			onClick={onOpen}
+			onMouseMove={titleTooltip.onMouseMove}
+			onMouseOut={titleTooltip.onMouseOut}
 			onMouseDownCapture={e => {
+				titleTooltip.clear();
 				pressOnRemove.current = !!(e.target as HTMLElement).closest('.removeFromRow');
 			}}
 			onContextMenuCapture={e => onContext(e, record.id, subId, selectionId)}
