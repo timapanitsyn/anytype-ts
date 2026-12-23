@@ -281,7 +281,7 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			});
 		};
 
-		if (!isGraph) {
+		if (!isGraph || isBlackboard) {
 			settings.push({
 				id: 'hideIcon', name: translate('menuDataviewViewEditShowIcon'), withSwitch: true, switchValue: !hideIcon,
 				onSwitch: (e: any, v: boolean) => onSwitch(e, 'hideIcon', !v),
@@ -618,7 +618,7 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		it.icon = viewIconMap[it.id] || `view c${it.id}`;
 		return it;
 	});
-	layouts.push({ id: I.ViewType.Graph, name: translate('blockDataviewBlackboardSwitch'), sectionId: 'type', icon: 'widget/sidebarToggle', blackboard: true });
+	layouts.push({ id: I.ViewType.Graph, name: translate('blockDataviewBlackboardSwitch'), sectionId: 'type', icon: 'dataview/view/blackboard', blackboard: true });
 
 	const Layout = (item: any) => {
 		const cn = [ 'layout' ];

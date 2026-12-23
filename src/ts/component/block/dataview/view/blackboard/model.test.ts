@@ -44,7 +44,7 @@ describe('Blackboard view', () => {
 		} as I.ViewComponent;
 		const collection = getBlackboardQuery(props, [ 'status', 'nextStep' ]);
 		expect(collection.keys).toEqual([ 'id', 'name', 'status', 'nextStep' ]);
-		expect(collection).toMatchObject({ collectionId: 'collection', sources: [], limit: 0, noDeps: true });
+		expect(collection).toMatchObject({ collectionId: 'collection', sources: [], limit: 0, noDeps: false });
 		expect(collection.filters).toEqual(expect.arrayContaining([
 			expect.objectContaining(filter), expect.objectContaining({ relationKey: 'id', value: [ 'id-a', 'id-b' ] }),
 		]));

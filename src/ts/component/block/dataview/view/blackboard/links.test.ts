@@ -1,43 +1,123 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as I from 'Interface';
-import { getLinks, isLinkRelation, linkOperation, updateLink } from './links';
+import { BLACKBOARD_LINK_KEY, canUpdateLinks, getBlackboardLinkKey, getLinks, isBlackboardLinkRelation, linkOperation, updateLink } from './links';
 
-const relation = { format: I.RelationType.Object, relationKey: 'next', maxCount: 0 };
-const source = { id: 'a', spaceId: 'space', next: [ 'outside-filter' ], restrictions: [] };
-const target = { id: 'b', spaceId: 'space', type: 'task' };
-const params = { rootId: 'root', blockId: 'block', subId: 'subscription', recordId: 'a', nextKey: 'next', targetId: 'b', add: true };
+const relation = { id: 'property', spaceId: 'space', relationFormat: I.RelationType.Object, relationKey: BLACKBOARD_LINK_KEY, relationMaxCount: 0, relationFormatObjectTypes: [] };
+const source = { id: 'a', spaceId: 'space', type: 'task', [BLACKBOARD_LINK_KEY]: [ 'outside-filter' ], project: [ 'existing-project' ], restrictions: [] };
+const target = { id: 'b', spaceId: 'space', type: 'customer' };
+const params = { rootId: 'root', blockId: 'block', subId: 'subscription', recordId: 'a', targetId: 'b', add: true };
+
+function setup (existing: any = relation) {
+	const records = new Map<string, any>([[ 'a', { ...source } ], [ 'b', target ]]);
+	const stored = { relation: existing };
+	const toastShow = vi.fn();
+	vi.stubGlobal('S', {
+		Record: { getRelationByKey: (key: string) => stored.relation?.relationKey == key ? stored.relation : null, getRelations: () => stored.relation ? [ stored.relation ] : [] },
+		Detail: { get: (_subId: string, id: string) => records.get(id), update: (_subId: string, item: any) => { stored.relation = item.details; } },
+		Block: { isAllowed: (restrictions: number[], flags: number[]) => !flags.some(flag => (restrictions || []).includes(flag)) },
+	});
+	vi.stubGlobal('U', { Space: { canMyParticipantWrite: () => true }, Subscription: { spaceSubId: () => 'relation-space' } });
+	vi.stubGlobal('J', { Relation: { default: [ 'id', 'type', 'spaceId' ], relation: [ 'id', 'relationKey' ] }, Constant: { subId: { relation: 'relation' } } });
+	vi.stubGlobal('Relation', { getArrayValue: value => value ? [ value ].flat() : [] });
+	vi.stubGlobal('translate', key => key);
+	vi.stubGlobal('Preview', { toastShow });
+	const search = vi.fn((...args) => {
+		const filter = args[1][0];
+		args[args.length - 1]({ records: filter.relationKey == 'id' ? filter.value.map(id => records.get(id)).filter(Boolean) : stored.relation ? [ stored.relation ] : [] });
+	});
+	const create = vi.fn((...args) => {
+		stored.relation = relation;
+		args[args.length - 1]({ details: relation });
+	});
+	const modify = vi.fn((...args) => {
+		for (const id of args[0]) {
+			const record = records.get(id);
+			for (const operation of args[1]) {
+				const values = new Set([ ...getLinks(record, operation.relationKey), ...operation.add || [] ]);
+				for (const removed of operation.remove || []) values.delete(removed);
+				record[operation.relationKey] = [ ...values ];
+			};
+		};
+		args[args.length - 1]({ error: { code: 0 } });
+	});
+	vi.stubGlobal('C', { ObjectSearch: search, ObjectCreateRelation: create, ObjectListModifyDetailValues: modify });
+	return { records, search, create, modify, toastShow };
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Blackboard relation links', () => {
-	it('only accepts writable multiple-object properties', () => {
-		expect(isLinkRelation(relation)).toBe(true);
-		expect(isLinkRelation({ ...relation, maxCount: 1 })).toBe(false);
-		expect(isLinkRelation({ ...relation, isReadonlyValue: true })).toBe(false);
-		expect(isLinkRelation({ ...relation, format: I.RelationType.Select })).toBe(false);
+	it('only accepts the dedicated unlimited and unrestricted Object property from the space', () => {
+		setup();
+		expect(isBlackboardLinkRelation(relation, 'space')).toBe(true);
+		expect(isBlackboardLinkRelation(relation, 'other-space')).toBe(false);
+		expect(isBlackboardLinkRelation({ ...relation, relationKey: 'project' }, 'space')).toBe(false);
+		expect(isBlackboardLinkRelation({ ...relation, relationMaxCount: 1 }, 'space')).toBe(false);
+		expect(isBlackboardLinkRelation({ ...relation, relationMaxCount: 2 }, 'space')).toBe(false);
+		expect(isBlackboardLinkRelation({ ...relation, relationFormatObjectTypes: [ 'task' ] }, 'space')).toBe(false);
+		expect(isBlackboardLinkRelation({ ...relation, relationReadonlyValue: true }, 'space')).toBe(false);
+		expect(isBlackboardLinkRelation({ ...relation, relationFormat: I.RelationType.Select }, 'space')).toBe(false);
 	});
 	it('keeps outgoing edges by ID and rejects invalid mutations', () => {
-		expect(getLinks(source, 'next')).toEqual([ 'outside-filter' ]);
-		expect(linkOperation('next', [], 'a', 'a', true)).toBeNull();
-		expect(linkOperation('next', [ 'b' ], 'a', 'b', true)).toEqual({});
-		expect(linkOperation('next', [ 'c', 'd' ], 'a', 'b', true, 2)).toBeNull();
-		expect(linkOperation('next', [ 'outside-filter', 'b' ], 'a', 'b', false)).toEqual({ relationKey: 'next', remove: [ 'b' ] });
+		expect(getLinks(source, BLACKBOARD_LINK_KEY)).toEqual([ 'outside-filter' ]);
+		expect(linkOperation(BLACKBOARD_LINK_KEY, [], 'a', 'a', true)).toBeNull();
+		expect(linkOperation(BLACKBOARD_LINK_KEY, [ 'b' ], 'a', 'b', true)).toEqual({});
+		expect(linkOperation(BLACKBOARD_LINK_KEY, [ 'c', 'd' ], 'a', 'b', true, 2)).toBeNull();
+		expect(linkOperation(BLACKBOARD_LINK_KEY, [ 'outside-filter', 'b' ], 'a', 'b', false)).toEqual({ relationKey: BLACKBOARD_LINK_KEY, remove: [ 'b' ] });
 	});
-	it('reads by ID and uses the atomic add operation, preserving off-board links', () => {
-		vi.stubGlobal('S', { Record: { getRelationByKey: () => relation }, Detail: { get: () => source }, Block: { isAllowed: () => true } });
-		vi.stubGlobal('U', { Space: { canMyParticipantWrite: () => true } });
-		vi.stubGlobal('J', { Relation: { default: [ 'id', 'type' ] } });
-		vi.stubGlobal('Relation', { getArrayValue: value => value ? [ value ].flat() : [] });
-		vi.stubGlobal('translate', key => key);
-		vi.stubGlobal('Preview', { toastShow: vi.fn() });
-		const search = vi.fn().mockImplementationOnce((...args) => args[args.length - 1]({ records: [ source, target ] }))
-			.mockImplementationOnce((...args) => args[args.length - 1]({ records: [ { ...source, next: [ 'outside-filter', 'b', 'remote-add' ] } ] }));
-		const modify = vi.fn((...args) => args[args.length - 1]({ error: { code: 0 } }));
-		vi.stubGlobal('C', { ObjectSearch: search, ObjectListModifyDetailValues: modify });
+	it('discovers no property before first connection and creates the dedicated relation only on an intentional write', () => {
+		const { create, modify, records } = setup(null);
+		expect(getBlackboardLinkKey('space')).toBe('');
+		expect(canUpdateLinks(false, source)).toBe(true);
+		expect(create).not.toHaveBeenCalled();
 		const callback = vi.fn();
 		updateLink(params, callback);
-		expect(search).toHaveBeenCalledTimes(2);
-		expect(modify).toHaveBeenCalledWith([ 'a' ], [ { relationKey: 'next', add: [ 'b' ] } ], expect.any(Function));
-		expect(callback).toHaveBeenCalledWith(true);
+		expect(create).toHaveBeenCalledWith({ name: 'Blackboard connections', relationKey: BLACKBOARD_LINK_KEY,
+			relationFormat: I.RelationType.Object, relationFormatObjectTypes: [], relationMaxCount: 0 }, 'space', expect.any(Function));
+		expect(getBlackboardLinkKey('space')).toBe(BLACKBOARD_LINK_KEY);
+		expect(modify).toHaveBeenCalledWith([ 'a' ], [ { relationKey: BLACKBOARD_LINK_KEY, add: [ 'b' ] } ], expect.any(Function));
+		expect(records.get('a')[BLACKBOARD_LINK_KEY]).toEqual([ 'outside-filter', 'b' ]);
+		expect(records.get('a').project).toEqual([ 'existing-project' ]);
+		expect(callback).toHaveBeenCalledWith(true, BLACKBOARD_LINK_KEY);
+		updateLink({ ...params, add: false }, callback);
+		expect(create).toHaveBeenCalledTimes(1);
+		expect(records.get('a')[BLACKBOARD_LINK_KEY]).toEqual([ 'outside-filter' ]);
+	});
+	it('uses fresh source data and atomic deltas without replacing concurrent and off-board values', () => {
+		const { records, search, create, modify } = setup();
+		const callback = vi.fn();
+		const apply = modify.getMockImplementation();
+		modify.mockImplementationOnce((...args) => {
+			records.get('a')[BLACKBOARD_LINK_KEY] = [ 'outside-filter', 'remote-add' ];
+			apply(...args);
+		});
+		updateLink(params, callback);
+		expect(search).toHaveBeenCalledTimes(3);
+		expect(create).not.toHaveBeenCalled();
+		expect(modify).toHaveBeenCalledWith([ 'a' ], [ { relationKey: BLACKBOARD_LINK_KEY, add: [ 'b' ] } ], expect.any(Function));
+		expect(records.get('a')[BLACKBOARD_LINK_KEY]).toEqual([ 'outside-filter', 'remote-add', 'b' ]);
+		expect(callback).toHaveBeenCalledWith(true, BLACKBOARD_LINK_KEY);
+	});
+	it('reports a conflicting property definition instead of writing to it', () => {
+		const { create, modify, toastShow } = setup({ ...relation, relationFormatObjectTypes: [ 'task' ] });
+		const callback = vi.fn();
+		updateLink(params, callback);
+		expect(create).not.toHaveBeenCalled();
+		expect(modify).not.toHaveBeenCalled();
+		expect(toastShow).toHaveBeenCalledWith({ text: 'blockDataviewBlackboardLinkInvalidProperty' });
+		expect(callback).toHaveBeenCalledWith(false);
+	});
+	it('does not create or write when source details are restricted or targets are unavailable', () => {
+		const { records, create, modify } = setup(null);
+		const callback = vi.fn();
+		records.get('a').restrictions = [ I.RestrictionObject.Details ];
+		updateLink(params, callback);
+		records.get('a').restrictions = [];
+		records.delete('b');
+		updateLink(params, callback);
+		expect(create).not.toHaveBeenCalled();
+		expect(modify).not.toHaveBeenCalled();
+		expect(callback).toHaveBeenCalledTimes(2);
+		expect(callback).toHaveBeenLastCalledWith(false);
 	});
 });

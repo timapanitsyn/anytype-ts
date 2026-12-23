@@ -14,7 +14,6 @@ interface Props {
 	records: readonly BlackboardDrawerRecord[];
 	placedIds: ReadonlySet<string> | readonly string[];
 	readOnly?: boolean;
-	onPlace(id: string): void;
 	onLocate(id: string): void;
 	onDragStart?(id: string, event: React.DragEvent<HTMLDivElement>): void;
 	onDragEnd?(id: string, event: React.DragEvent<HTMLDivElement>): void;
@@ -28,7 +27,7 @@ export const selectBlackboardDrawerRecords = (records: readonly BlackboardDrawer
 		(!search || U.Object.name(record).toLocaleLowerCase().includes(search)));
 };
 
-const BlackboardDrawer = ({ records, placedIds, readOnly = false, onPlace, onLocate, onDragStart, onDragEnd }: Props) => {
+const BlackboardDrawer = ({ records, placedIds, readOnly = false, onLocate, onDragStart, onDragEnd }: Props) => {
 	const [ open, setOpen ] = useState(true);
 	const [ query, setQuery ] = useState('');
 	const [ tab, setTab ] = useState<Tab>('unplaced');
@@ -88,11 +87,7 @@ const BlackboardDrawer = ({ records, placedIds, readOnly = false, onPlace, onLoc
 							{name}
 						</button>
 					) : <span className="blackboardDrawerName" title={name}>{name}</span>}
-					{isPlaced ? <Icon name="common/tick" size={16} /> : !readOnly && (
-						<button type="button" className="blackboardDrawerAction" title={actionLabel} aria-label={actionLabel} onClick={() => onPlace(record.id)}>
-							<Icon name="plus/menu" size={20} />
-						</button>
-					)}
+					{isPlaced && <Icon name="common/tick" size={16} />}
 				</div>
 			</div>
 		);

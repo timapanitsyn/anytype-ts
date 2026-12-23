@@ -13,6 +13,24 @@ export const CARD_HEIGHT = 188;
 export const MIN_WIDTH = 164;
 export const MIN_CARD_HEIGHT = 95;
 export const clampZoom = (zoom: number) => Math.min(2, Math.max(0.1, zoom));
+// Every visible dot corresponds to a multiple of this world-space interval.
+export const gridInterval = (zoom: number) => {
+	if (!Number.isFinite(zoom) || zoom <= 0) return 20;
+	zoom = clampZoom(zoom);
+	let interval = 20;
+	while (interval * zoom < 14) interval *= 2;
+	while (interval * zoom > 30) interval /= 2;
+	return interval;
+};
+
+const snap = (value: number, interval: number) => Math.round(value / interval) * interval;
+
+export const moveCards = (rects: Record<string, Rect>, anchor: string, dx: number, dy: number, interval: number) => {
+	const reference = rects[anchor] || Object.values(rects)[0];
+	if (!reference) return rects;
+	const offset = { x: snap(reference.x + dx, interval) - reference.x, y: snap(reference.y + dy, interval) - reference.y };
+	return Object.fromEntries(Object.entries(rects).map(([ id, rect ]) => [ id, { ...rect, x: rect.x + offset.x, y: rect.y + offset.y } ]));
+};
 export const cardRect = (point: BlackboardPoint): Rect => ({
 	x: point.x, y: point.y,
 	width: point.width ?? CARD_WIDTH,
@@ -62,14 +80,15 @@ export const fitCamera = (rects: Rect[], width: number, height: number): Camera 
 	};
 };
 
-export const resizeCard = (rect: Rect, direction: string, dx: number, dy: number): Rect => {
-	const width = Math.max(MIN_WIDTH, rect.width + (direction.includes('w') ? -dx : direction.includes('e') ? dx : 0));
-	const height = Math.max(MIN_CARD_HEIGHT, rect.height + (direction.includes('n') ? -dy : direction.includes('s') ? dy : 0));
-	return {
-		x: direction.includes('w') ? rect.x + rect.width - width : rect.x,
-		y: direction.includes('n') ? rect.y + rect.height - height : rect.y,
-		width, height,
-	};
+export const resizeCard = (rect: Rect, direction: string, dx: number, dy: number, interval = 20): Rect => {
+	let { x, y } = rect;
+	let right = x + rect.width;
+	let bottom = y + rect.height;
+	if (direction.includes('w')) x = Math.min(snap(x + dx, interval), Math.floor((right - MIN_WIDTH) / interval) * interval);
+	if (direction.includes('e')) right = Math.max(snap(right + dx, interval), Math.ceil((x + MIN_WIDTH) / interval) * interval);
+	if (direction.includes('n')) y = Math.min(snap(y + dy, interval), Math.floor((bottom - MIN_CARD_HEIGHT) / interval) * interval);
+	if (direction.includes('s')) bottom = Math.max(snap(bottom + dy, interval), Math.ceil((y + MIN_CARD_HEIGHT) / interval) * interval);
+	return { x, y, width: right - x, height: bottom - y };
 };
 
 export const portPoint = (rect: Rect, side: PortSide): Point => ({
@@ -122,15 +141,19 @@ export const magneticTarget = (rects: Record<string, Rect>, exclude: string, poi
 	return target;
 };
 
-export const availableCard = (positions: Record<string, BlackboardPoint>, point: Point, columns: number): Rect => {
+export const availableCard = (positions: Record<string, BlackboardPoint>, point: Point, columns: number, interval = 20): Rect => {
 	const occupied = Object.values(positions).map(cardRect);
 	columns = Math.max(1, Math.floor(columns) || 1);
-	const rect = { ...point, width: CARD_WIDTH, height: CARD_HEIGHT };
-	const stepX = CARD_WIDTH + 32;
-	const stepY = CARD_HEIGHT + 32;
+	const rect = {
+		x: snap(point.x, interval), y: snap(point.y, interval),
+		width: Math.max(snap(CARD_WIDTH, interval), Math.ceil(MIN_WIDTH / interval) * interval),
+		height: Math.max(snap(CARD_HEIGHT, interval), Math.ceil(MIN_CARD_HEIGHT / interval) * interval),
+	};
+	const stepX = rect.width + Math.ceil(32 / interval) * interval;
+	const stepY = rect.height + Math.ceil(32 / interval) * interval;
 	for (let i = 0; i < 128; i++) {
 		const candidate = { ...rect, x: rect.x + (i % columns) * stepX, y: rect.y + Math.floor(i / columns) * stepY };
 		if (!occupied.some(other => overlaps(candidate, other))) return candidate;
 	};
-	return { ...rect, y: occupied.reduce((bottom, other) => Math.max(bottom, other.y + other.height + 32), rect.y) };
+	return { ...rect, y: Math.ceil(occupied.reduce((bottom, other) => Math.max(bottom, other.y + other.height + 32), rect.y) / interval) * interval };
 };

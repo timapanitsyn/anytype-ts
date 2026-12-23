@@ -32,7 +32,7 @@ describe('Blackboard object drawer', () => {
 
 	it('virtualizes a 10,000-object drawer with the existing List component', () => {
 		const markup = renderToStaticMarkup(React.createElement(BlackboardDrawer, {
-			records, placedIds: placed, onPlace: vi.fn(), onLocate: vi.fn(),
+			records, placedIds: placed, onLocate: vi.fn(),
 		}));
 		const visible = markup.match(/data-record-id=/g) || [];
 		expect(visible.length).toBeGreaterThan(0);
@@ -40,6 +40,14 @@ describe('Blackboard object drawer', () => {
 		expect(markup).toContain('data-record-id="object-1"');
 		expect(markup).not.toContain('data-record-id="object-0"');
 		expect(markup).not.toContain('data-record-id="object-9999"');
+		expect(markup).not.toContain('blackboardDrawerAction');
+		expect(markup).toContain('draggable="true"');
+	});
+
+	it('both tabs respect the records already filtered by the active dataview subscription', () => {
+		const filtered = records.filter(record => [ 'object-0', 'object-1' ].includes(record.id));
+		expect(selectBlackboardDrawerRecords(filtered, placed, 'all', '').map(record => record.id)).toEqual([ 'object-0', 'object-1' ]);
+		expect(selectBlackboardDrawerRecords(filtered, placed, 'unplaced', '').map(record => record.id)).toEqual([ 'object-1' ]);
 	});
 
 	it('filtering by name keeps equal-name records distinct and respects placement by ID', () => {

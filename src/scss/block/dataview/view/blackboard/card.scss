@@ -1,23 +1,30 @@
+@import "~scss/_mixins";
+
 .blackboardHost {
-	.blackboardCardContent { height: 100%; width: 100%; display: flex; flex-direction: column; min-height: 0; padding: 10px 12px; box-sizing: border-box; }
-	.blackboardCardName { display: flex; align-items: flex-start; gap: 6px; flex-shrink: 0; width: 100%; font-size: 15px; font-weight: 600; line-height: 20px; overflow: hidden; }
-	.blackboardCardName > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.blackboardCardContent { height: 100%; width: 100%; display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; box-sizing: border-box; }
+	.blackboardCardName { @include text-common; display: flex; align-items: flex-start; gap: 6px; flex-shrink: 0; width: fit-content; max-width: 100%; font-weight: 500; line-height: 20px; }
+	.blackboardCardName > .name { min-width: 0; @include text-overflow-nw; cursor: pointer; }
+	.blackboardCardName > .name:hover { text-decoration: underline; }
 	.blackboardCardName .iconObject { flex-shrink: 0; }
-	.blackboardCardFields { overflow: auto; min-height: 0; margin-top: 6px; }
-	.blackboardCardProperty { margin-bottom: 4px; min-height: 28px; font-size: 12px; }
-	.blackboardCardPropertyName { color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.blackboardCardProperty .cellContent { padding: 2px 4px; border-radius: 3px; min-height: 20px; line-height: 20px; overflow: hidden; }
+	.blackboardCardFields { overflow: auto; min-height: 0; margin: 4px -4px 0; padding: 0 4px; display: flex; flex-direction: column; align-items: flex-start; }
+	.blackboardCardProperty { max-width: 100%; flex-shrink: 0; }
+	.blackboardCardProperty .cellContent {
+		@include text-small; color: var(--color-text-secondary); width: fit-content; max-width: 100%; min-height: 24px;
+		padding: 2px 4px; margin-left: -4px; margin-bottom: 1px; border-radius: 20px; line-height: 20px; overflow: hidden;
+	}
 	.blackboardCardProperty .cellContent.canEdit { cursor: pointer; }
-	.blackboardCardProperty .cellContent.canEdit:hover { background: var(--color-shape-highlight-medium); }
-	.blackboardCardProperty .cellContent .empty { display: inline-block; color: var(--color-text-secondary); white-space: nowrap; }
-	.blackboardCardProperty .cellContent > .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
-	.blackboardPropertyToolbar { display: flex; gap: 4px; position: absolute; top: 16px; right: 16px; z-index: 4; }
-	.blackboardPropertyButton { cursor: pointer; border: 1px solid var(--color-shape-secondary); border-radius: 6px; padding: 5px 8px; background: var(--color-bg-primary); color: var(--color-text-primary); font-size: 12px; max-width: min(150px, 30vw); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.blackboardPropertyButton:hover { background: var(--color-shape-highlight-medium); }
-	.blackboardPropertyPanel { position: absolute; top: calc(100% + 6px); right: 0; padding: 8px; display: flex; flex-direction: column; gap: 6px; width: 250px; max-height: 300px; border-radius: 6px; border: 1px solid var(--color-shape-secondary); background: var(--color-bg-primary); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); }
-	.blackboardPropertyPanel input { flex-shrink: 0; padding: 6px; background: var(--color-bg-primary); color: var(--color-text-primary); border: 1px solid var(--color-shape-secondary); border-radius: 4px; }
-	.blackboardPropertyList { overflow: auto; min-height: 0; }
-	.blackboardPropertyRow { display: flex; align-items: center; padding: 4px; gap: 6px; min-height: 26px; }
-	.blackboardPropertyRow > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.blackboardPropertyRow .icon { flex-shrink: 0; }
+	.blackboardCardProperty .cellContent.canEdit:hover, .blackboardCardProperty .cellContent.withMenu { background: var(--color-shape-highlight-medium); }
+	.blackboardCardProperty .cellContent {
+		.empty, > .name { @include text-overflow-nw; max-width: 100%; }
+		.empty { display: inline-block; color: var(--color-text-secondary); }
+		.more { vertical-align: top; height: 18px; }
+	}
+	.blackboardCardProperty .cellContent.c-checkbox { padding-top: 0; }
+	.blackboardCardProperty .cellContent.c-description { color: var(--color-text-primary); }
+	.blackboardCardProperty .cellContent.c-select {
+		.wrap { line-height: 20px; }
+		.tagItem { @include text-small; margin-bottom: 0; max-width: 100%; }
+		.over { height: 20px; align-items: center; }
+	}
+	.blackboardCardProperty .cellContent.c-object .over, .blackboardCardProperty .cellContent.c-file .over { display: flex; height: 20px; }
 }

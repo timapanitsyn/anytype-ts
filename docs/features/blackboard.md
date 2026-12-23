@@ -2,20 +2,20 @@
 
 Choose Settings → Layout → Blackboard in a collection or query. Create a separate view first to keep another layout available. Graph stays available as its own tile. Heart receives the standard Graph type, so other clients show Graph. A default view name may change with the layout. Custom names are retained.
 
-The desktop stores the mode, placements, camera, field choices and connection routing locally per account, space, root, block and view. A duplicated view has a new ID and starts without the original local preferences. Clearing local app storage loses the layout.
+The desktop stores the mode, placements, camera and connection routing locally per account, space, root, block and view. A duplicated view has a new ID and starts without the original local preferences. Clearing local app storage loses the layout.
 
 ## Cards and connections
 
-- Click a card to open the object. Click a field to edit it. Use Properties to choose the fields on the board. Page content stays in the object popup.
-- Drag to move. Resize from any edge or corner. Shift-click or Shift-drag the background for multi-selection. Remove from board clears placement only.
-- Choose a multi-valued Object property for connections or create Next step. Drag a selected card's port to another card. Removing a connection changes the source property. These writes and ordinary field edits affect real shared objects, including outside Blackboard.
+- Click the underlined title to open an object. Click the card background to select it. Edit values directly on the card. Choose visible fields in the standard view Properties menu. Old toolbar selections are ignored. Page content stays in the object popup.
+- Drag the background of a card to move it. Placement, movement and resizing snap to the visible dots at the current zoom. Multi-card moves preserve relative offsets. Resize from any edge or corner. Shift-click or Shift-drag the background for multi-selection. Remove from board clears placement only.
+- Drag a selected card's port to another card in the same space. The first connection creates the shared multi-object property Blackboard connections (blackboardLinks) if needed. The source must be editable. Existing links in previously selected properties remain in those fields and are not migrated automatically. Removing a connection changes the source property. These writes and ordinary field edits affect real shared objects, including outside Blackboard.
 - The drawer is virtualized. The canvas culls offscreen cards and paths. Check dense graphs with real icons and subscriptions separately from synthetic drawer benchmarks.
 
 ## Object drawer
 
 - Start with a collection or query. Keep its active filters and search scope. Linked neighbours from ObjectGraph may fall outside this scope, so use the dataview search path instead.
 - Search within the drawer by display name. Unplaced excludes IDs already on the board. All includes placed items and lets the user locate them. Object IDs distinguish equal titles.
-- Drag a row or use its add action. Placement is local to the account, space, root, block and view. It must never add or remove a collection member, edit a relation, or delete an object.
+- Drag an unplaced row onto the board. Placement is local to the account, space, root, block and view. It must never add or remove a collection member, edit a relation, or delete an object.
 - Resize the inline area from its bottom edge. Store the final height locally. The standard embed block stores size on the block itself, which would couple unrelated views here.
 
 ## Performance checks

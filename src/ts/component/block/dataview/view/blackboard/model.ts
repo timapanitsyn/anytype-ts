@@ -100,6 +100,8 @@ export const getBlackboardQuery = (props: I.ViewComponent, relationKeys: string[
 		sorts: Dataview.getFilteredSorts(sorts).map(it => Dataview.sortMapper(it)),
 		keys: [ ...new Set([ ...J.Relation.default, ...relationKeys ]) ],
 		limit: 0,
-		noDeps: true,
+		// Native object and file cells need the detail records of their referenced objects.
+		// The drawer uses S.Record's matching record IDs, which exclude dependencies.
+		noDeps: false,
 	};
 };
