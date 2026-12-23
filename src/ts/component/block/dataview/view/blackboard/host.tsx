@@ -1,5 +1,6 @@
 import React, { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { computed } from 'mobx';
+import { observer } from 'mobx-react-lite';
 import { Icon } from 'Component';
 import * as I from 'Interface';
 import { getCardColor } from 'Lib/cardColor';
@@ -7,8 +8,10 @@ import BlackboardDrawer, { blackboardObjectDragType } from './drawer';
 import BlackboardCard from './card';
 import { BLACKBOARD_LINK_KEY, canUpdateLinks, getBlackboardConnectionProperty, getBlackboardLinkKey, getLinks, isBlackboardLinkKey, updateLink } from './links';
 import { BlackboardState, MAX_HEIGHT, MIN_HEIGHT, clampHeight, getBlackboardQuery, getBlackboardCardKeys } from './model';
-import { getBlackboardPreferenceKey, isBlackboardEnabled, useBlackboardColorRelationKey } from './layoutPreference';
+import { getBlackboardPreferenceKey, getSharedBlackboardMode, isBlackboardEnabled, publishBlackboardMode, useBlackboardColorRelationKey, useSharedBlackboardMode } from './layoutPreference';
 import { getBlackboardMigrationStatus, migrateBlackboardLinks } from './migration';
+import { blackboardGeometrySnapshot, getBlackboardGeometryKey, getBlackboardGeometryProperty, isBlackboardGeometryKey, updateBlackboardGeometry } from './sharedGeometry';
+import { detectArchivedBoardProperties, restoreArchivedBoardProperties } from './viewCleanup';
 import {
 	Camera, Point, Rect, PortSide, Route, SIDES, DEFAULT_CAMERA, CARD_WIDTH, CARD_HEIGHT,
 	autoRoute, availableCard, cardRect, edgeCurve, edgeKey, fitCamera, magneticTarget, overlaps,
@@ -18,6 +21,8 @@ import {
 interface Props extends I.ViewComponent {
 	state: BlackboardState;
 	onStateChange: (patch: Partial<BlackboardState> | ((previous: BlackboardState) => Partial<BlackboardState>)) => void;
+	fullWindow: boolean;
+	onToggleFullWindow: () => void;
 };
 
 interface Edge {
@@ -53,12 +58,44 @@ interface Preview {
 };
 
 const directions = [ 'n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw' ];
+type GeometryPatch = { position?: BlackboardState['positions'][string] | null; routes?: Record<string, Route | null> };
+
+// Convert a canvas change to per-card writes. A filtered-out card never becomes
+// a removal: only entries explicitly changed by the gesture are included.
+function geometryPatches (previous: BlackboardState, patch: Partial<BlackboardState>) {
+	const result = new Map<string, GeometryPatch>();
+	const get = (id: string) => {
+		if (!result.has(id)) result.set(id, {});
+		return result.get(id);
+	};
+	if (patch.positions) {
+		for (const id of new Set([ ...Object.keys(previous.positions), ...Object.keys(patch.positions) ])) {
+			const point = patch.positions[id] || null;
+			if (JSON.stringify(previous.positions[id] || null) !== JSON.stringify(point)) get(id).position = point;
+		};
+	};
+	if (patch.routes) {
+		for (const key of new Set([ ...Object.keys(previous.routes || {}), ...Object.keys(patch.routes) ])) {
+			const route = patch.routes[key] || null;
+			if (JSON.stringify(previous.routes?.[key] || null) === JSON.stringify(route)) continue;
+			try {
+				const [relation, edge] = JSON.parse(key);
+				const [from] = JSON.parse(edge);
+				if (typeof from !== 'string' || !isBlackboardLinkKey(relation) || relation === BLACKBOARD_LINK_KEY) continue;
+				const target = get(from);
+				target.routes = { ...target.routes, [edge]: route };
+			} catch { /* ignore invalid legacy route keys */ };
+		};
+	};
+	return result;
+};
+
 const sameRect = (a: Point, b: Point): Rect => ({
 	x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y),
 });
 
 const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
-	const { state, onStateChange, isInline, rootId, block, readonly } = props;
+	const { state: localState, onStateChange: updateLocalState, isInline, rootId, block, readonly } = props;
 	const hostRef = useRef<HTMLDivElement>(null);
 	const canvasRef = useRef<HTMLDivElement>(null);
 	const locationTimer = useRef(0);
@@ -68,12 +105,11 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const querySignature = useRef('');
 	const pendingSubs = useRef(new Set<string>());
 	const mounted = useRef(false);
-	const initialState = useRef(state);
+	const initialState = useRef(localState);
 	const migrationWarning = useRef(false);
 	const gesture = useRef<Gesture>(null);
 	const previewRef = useRef<Preview>({});
-	const latestState = useRef(state);
-	latestState.current = state;
+	const latestState = useRef(localState);
 	const [ subId, setSubId ] = useState('');
 	const [ size, setSize ] = useState({ width: 0, height: 0 });
 	const [ selection, setSelection ] = useState(new Set<string>());
@@ -81,14 +117,23 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const [ locatedId, setLocatedId ] = useState('');
 	const [ preview, setPreview ] = useState<Preview>({});
 	const [ busyLink, setBusyLink ] = useState(false);
+	const [ pendingGeometry, setPendingGeometry ] = useState(new Map<string, { token: string; patch: GeometryPatch }>());
 	const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 	const view = props.getView();
 	const viewId = view?.id || '';
 	const preferenceKey = getBlackboardPreferenceKey(rootId, block.id, viewId);
 	const spaceId = S.Common.space;
+	const sharedMode = useSharedBlackboardMode(preferenceKey);
+	const shared = sharedMode === 'enabled';
+	const geometryKey = useMemo(() => getBlackboardGeometryProperty(rootId, block.id, viewId), [ rootId, block.id, viewId ]);
+	const [ publishing, setPublishing ] = useState(false);
+	const [ publishFailed, setPublishFailed ] = useState(false);
+	const [ archivedProperties, setArchivedProperties ] = useState(false);
+	const [ restoringProperties, setRestoringProperties ] = useState(false);
+	const publishAttempt = useRef(false);
 	const [ migrationStatus, setMigrationStatus ] = useState(() => getBlackboardMigrationStatus(preferenceKey));
 	const initialMigrationStatus = useRef(migrationStatus);
-	const shouldMigrate = !readonly && (migrationStatus === 'snapshot' || migrationStatus === 'pending');
+	const shouldMigrate = !shared && !readonly && (migrationStatus === 'snapshot' || migrationStatus === 'pending');
 	const migrationAllowed = useRef(shouldMigrate);
 	migrationAllowed.current = shouldMigrate;
 	const initialPlacementCount = useMemo(() => Object.keys(initialState.current.positions).length, []);
@@ -96,13 +141,13 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const activeConnectionKey = useRef(requestedKey);
 	activeConnectionKey.current = requestedKey;
 	const nextKey = getBlackboardLinkKey(S.Common.space, requestedKey);
-	const relationKeys = (props.getVisibleRelations?.() || []).map(it => it.relationKey).filter(key => key !== 'name' && !isBlackboardLinkKey(key));
+	const relationKeys = (props.getVisibleRelations?.() || []).map(it => it.relationKey).filter(key => key !== 'name' && !isBlackboardLinkKey(key) && !isBlackboardGeometryKey(key));
 	const preferredColor = useBlackboardColorRelationKey(preferenceKey);
 	// Subscribe to the deterministic destination key before creating it during migration.
 	// Keeping that query stable until the copy completes avoids interrupting the snapshot.
 	const cardKeys = getBlackboardCardKeys(props, relationKeys, shouldMigrate ? requestedKey : nextKey, preferredColor);
 	const { colorRelationKey } = cardKeys;
-	const keys = shouldMigrate && initialMigrationStatus.current === 'snapshot' && initialPlacementCount > 1 ? [ ...cardKeys.keys, BLACKBOARD_LINK_KEY ] : cardKeys.keys;
+	const keys = [ ...new Set([ ...cardKeys.keys, ...(shouldMigrate && initialMigrationStatus.current === 'snapshot' && initialPlacementCount > 1 ? [ BLACKBOARD_LINK_KEY ] : []), ...(shared ? [ geometryKey ] : []) ]) ];
 	const keysSignature = JSON.stringify(keys);
 	const desiredQuery = getBlackboardQuery(props, keys);
 	const desiredSignature = JSON.stringify(desiredQuery);
@@ -111,9 +156,61 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const subscriptionReady = Boolean(subId && subId === activeSubId.current && querySignature.current === desiredSignature);
 	const data = useMemo(() => computed(() => {
 		const records = subId ? S.Record.getRecords(subId, JSON.parse(keysSignature)) : [];
-		return { records, objects: new Map(records.map(record => [ record.id, record ])) };
-	}), [ subId, keysSignature ]).get();
-	const { records, objects } = data;
+		const activeGeometryKey = shared ? getBlackboardGeometryKey(spaceId, geometryKey) : '';
+		const geometry = activeGeometryKey ? blackboardGeometrySnapshot(records, activeGeometryKey) : { positions: {}, routes: {} };
+		const snapshot = { ...geometry, routes: Object.fromEntries(Object.entries(geometry.routes).map(([ key, route ]) => [
+			JSON.stringify([ requestedKey, key ]), route,
+		])) };
+		return { records, objects: new Map(records.map(record => [ record.id, record ])), snapshot };
+	}), [ subId, keysSignature, shared, spaceId, geometryKey, requestedKey ]).get();
+	const { records, objects, snapshot } = data;
+	const state = useMemo(() => {
+		if (!shared) return localState;
+		const positions = { ...snapshot.positions };
+		const routes = { ...snapshot.routes };
+		for (const [ id, { patch } ] of pendingGeometry) {
+			if (patch.position === null) delete positions[id];
+			else if (patch.position) positions[id] = patch.position;
+			for (const [ edge, route ] of Object.entries(patch.routes || {})) {
+				const key = JSON.stringify([ requestedKey, edge ]);
+				if (route) routes[key] = route;
+				else delete routes[key];
+			};
+		};
+		return { ...localState, positions, routes };
+	}, [ shared, localState, snapshot, pendingGeometry, requestedKey ]);
+	latestState.current = state;
+	const geometryReadonly = Boolean(readonly || !shared || archivedProperties || restoringProperties);
+	const onStateChange = (next: Partial<BlackboardState> | ((previous: BlackboardState) => Partial<BlackboardState>)) => {
+		if (!shared) {
+			updateLocalState(next);
+			return;
+		};
+		const previous = latestState.current;
+		const patch = typeof next === 'function' ? next(previous) : next;
+		const { positions, routes, ...local } = patch;
+		if (Object.keys(local).length) updateLocalState(local);
+		if (readonly || !subscriptionReady || !mounted.current || getSharedBlackboardMode(preferenceKey) !== 'enabled' ||
+			preferenceKey !== getBlackboardPreferenceKey(rootId, block.id, props.getView()?.id || '')) return;
+		const entries = geometryPatches(previous, { positions, routes });
+		for (const [ recordId, value ] of entries) {
+			const token = crypto.randomUUID();
+			setPendingGeometry(pending => {
+				const earlier = pending.get(recordId)?.patch;
+				return new Map(pending).set(recordId, { token, patch: { ...earlier, ...value, routes: { ...earlier?.routes, ...value.routes } } });
+			});
+			void updateBlackboardGeometry({ rootId, blockId: block.id, viewId, subId, recordId, geometryKey, patch: value, readonly, spaceId, viewName: view?.name }).then(success => {
+				if (!mounted.current) return;
+				setPendingGeometry(pending => {
+					if (pending.get(recordId)?.token !== token) return pending;
+					const next = new Map(pending);
+					next.delete(recordId);
+					return next;
+				});
+				if (!success) Preview.toastShow({ text: translate('blockDataviewBlackboardSyncError') });
+			});
+		};
+	};
 	const searchIds = props.getSearchIds?.();
 	const knownEmptySnapshot = initialPlacementCount < 2 || Boolean(searchIds && !searchIds.length);
 	const placedIds = useMemo(() => Object.keys(state.positions), [ state.positions ]);
@@ -220,7 +317,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 		locationTimer.current = window.setTimeout(() => setLocatedId(''), 1800);
 	};
 	const place = (id: string, point: Point) => {
-		if (!subscriptionReady || !objects.has(id)) return;
+		if (geometryReadonly || !subscriptionReady || !canUpdateLinks(readonly, objects.get(id))) return;
 		const interval = gridInterval(currentCamera().zoom);
 		onStateChange(previous => previous.positions[id] ? {} : {
 			positions: { ...previous.positions, [id]: availableCard(previous.positions, point, 1, interval) },
@@ -236,15 +333,16 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 		place(id, { x: point.x - CARD_WIDTH / 2, y: point.y - CARD_HEIGHT / 2 });
 	};
 	const removeSelection = () => {
+		if (geometryReadonly) return;
 		onStateChange(previous => ({
-			positions: Object.fromEntries(Object.entries(previous.positions).filter(([ id ]) => !selection.has(id) || !objects.has(id))),
+			positions: Object.fromEntries(Object.entries(previous.positions).filter(([ id ]) => !selection.has(id) || !canUpdateLinks(readonly, objects.get(id)))),
 		}));
 		setSelection(new Set());
 		setSelectedEdgeId('');
 	};
 
 	const mutateLink = (from: string, to: string, route: Route | null, add: boolean) => {
-		if (!subscriptionReady || shouldMigrate || busyLink || !objects.has(from) || !objects.has(to) || !canUpdateLinks(readonly, objects.get(from))) return;
+		if (geometryReadonly || !shared || !subscriptionReady || busyLink || !objects.has(from) || !objects.has(to) || !canUpdateLinks(readonly, objects.get(from))) return;
 		const saveRoute = (linkKey: string) => onStateChange(previous => {
 			const key = JSON.stringify([ linkKey, edgeKey(from, to) ]);
 			const routes = { ...previous.routes };
@@ -257,7 +355,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 			return;
 		};
 		setBusyLink(true);
-		updateLink({ rootId, blockId: block.id, subId, recordId: from, targetId: to, add, readonly, linkKey: requestedKey, viewName: view?.name }, (success, linkKey) => {
+		updateLink({ rootId, blockId: block.id, viewId, subId, recordId: from, targetId: to, add, readonly, linkKey: requestedKey, viewName: view?.name }, (success, linkKey) => {
 			setBusyLink(false);
 			if (success && linkKey) {
 				saveRoute(linkKey);
@@ -291,7 +389,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 			} else if (!selected.has(id) || side || direction) {
 				selected = new Set([ id ]);
 			};
-			if (side && subscriptionReady && !shouldMigrate && !busyLink && canUpdateLinks(readonly, objects.get(id))) kind = 'connect';
+			if (side && shared && !geometryReadonly && subscriptionReady && !busyLink && canUpdateLinks(readonly, objects.get(id))) kind = 'connect';
 			else if (side) return;
 			else if (direction) kind = 'resize';
 			else kind = 'move';
@@ -304,7 +402,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 			pointerId: event.pointerId, kind, start: localPoint(event), camera: initialCamera, id, side, direction,
 			connectionKey: kind === 'connect' ? requestedKey : undefined,
 			selection: selected, additive, moved: false, openOnClick: Boolean(target.closest('.blackboardCardName > .name')),
-			rects: kind === 'move' ? Object.fromEntries([...selected].filter(key => rects[key]).map(key => [ key, rects[key] ])) : kind === 'resize' ? { [id]: rects[id] } : undefined,
+			rects: kind === 'move' ? Object.fromEntries([...selected].filter(key => rects[key] && canUpdateLinks(readonly, objects.get(key))).map(key => [ key, rects[key] ])) : kind === 'resize' ? { [id]: rects[id] } : undefined,
 		};
 		event.currentTarget.setPointerCapture(event.pointerId);
 	};
@@ -326,9 +424,11 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 				updatePreview({ selectionRect: sameRect(point, drag.start) });
 				break;
 			case 'move':
+				if (geometryReadonly || !drag.rects?.[drag.id]) break;
 				updatePreview({ positions: moveCards(drag.rects, drag.id, dx / drag.camera.zoom, dy / drag.camera.zoom, gridInterval(drag.camera.zoom)) });
 				break;
 			case 'resize':
+				if (geometryReadonly || !canUpdateLinks(readonly, objects.get(drag.id))) break;
 				updatePreview({ positions: { [drag.id]: resizeCard(drag.rects[drag.id], drag.direction, dx / drag.camera.zoom, dy / drag.camera.zoom, gridInterval(drag.camera.zoom)) } });
 				break;
 			case 'connect': {
@@ -355,7 +455,10 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 		if (!save) return;
 		if (drag.moved) {
 			if (value.camera) commitCamera(value.camera);
-			if (value.positions) onStateChange(previous => ({ positions: { ...previous.positions, ...value.positions } }));
+			if (value.positions && !geometryReadonly) {
+				const editable = Object.fromEntries(Object.entries(value.positions).filter(([ id ]) => canUpdateLinks(readonly, objects.get(id))));
+				onStateChange(previous => ({ positions: { ...previous.positions, ...editable } }));
+			};
 			if (value.selectionRect) {
 				const rect = value.selectionRect;
 				const world = { ...worldPoint(rect, drag.camera), width: rect.width / drag.camera.zoom, height: rect.height / drag.camera.zoom };
@@ -431,6 +534,28 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	useEffect(() => { finish(false); load(); }, [ desiredSignature ]);
 	useEffect(() => { finish(false); setSelectedEdgeId(''); }, [ requestedKey ]);
 	useEffect(() => {
+		if (!shared || readonly) return;
+		let active = true;
+		void detectArchivedBoardProperties(spaceId, rootId, block.id, viewId).then(found => {
+			if (active) setArchivedProperties(found);
+		});
+		return () => { active = false; };
+	}, [ shared, readonly, spaceId, rootId, block.id, viewId ]);
+	const restoreProperties = async () => {
+		setRestoringProperties(true);
+		try {
+			const success = await restoreArchivedBoardProperties(spaceId, rootId, block.id, viewId);
+			if (!mounted.current) return;
+			if (success) {
+				setArchivedProperties(false);
+				stopSubscription();
+				load();
+			} else Preview.toastShow({ text: translate('blockDataviewBlackboardSyncError') });
+		} finally {
+			if (mounted.current) setRestoringProperties(false);
+		};
+	};
+	useEffect(() => {
 		if (initialMigrationStatus.current === 'blocked' && !readonly && !migrationWarning.current) {
 			migrationWarning.current = true;
 			Preview.toastShow({ text: translate('blockDataviewBlackboardMigrationStorage') });
@@ -446,7 +571,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 		};
 		const copy = async () => {
 			await migrateBlackboardLinks({
-				preferenceKey, rootId, blockId: block.id, spaceId, subId, linkKey: requestedKey, viewName: view?.name, readonly,
+				preferenceKey, rootId, blockId: block.id, viewId, spaceId, subId, linkKey: requestedKey, viewName: view?.name, readonly,
 				records: subscriptionReady ? records : [], positions: initialState.current.positions, routes: initialState.current.routes,
 				isCurrent,
 				onRoute: (from, to, route) => onStateChange(previous => {
@@ -464,10 +589,63 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 		return () => { active = false; };
 	}, [ shouldMigrate, subscriptionReady, knownEmptySnapshot, desiredSignature, subId ]);
 
+	// Publish legacy local geometry only once, after the v19 arrow migration.
+	// An explicit null on the card is a tombstone; a later device must never
+	// restore an old placement. Keep the original local state as recovery data.
+	useEffect(() => {
+		if (shared || readonly || publishAttempt.current || publishFailed || migrationStatus !== 'done') return;
+		publishAttempt.current = true;
+		setPublishing(true);
+		let cancelled = false;
+		const isCurrent = () => !cancelled && mounted.current &&
+			isBlackboardEnabled(preferenceKey) && !getSharedBlackboardMode(preferenceKey) &&
+			preferenceKey === getBlackboardPreferenceKey(rootId, block.id, props.getView()?.id || '');
+		const publish = async () => {
+			const patches = geometryPatches({ ...localState, positions: {}, routes: {} }, localState);
+			// A legacy local layout can include objects deleted or moved to the Bin
+			// months ago. Discover sources across filters; skip only confirmed
+			// missing/unwritable objects and preserve their local recovery data.
+			const editable = new Set<string>();
+			const ids = Array.from(patches.keys());
+			for (let offset = 0; offset < ids.length; offset += 200) {
+				if (!isCurrent()) return false;
+				const chunk = ids.slice(offset, offset + 200);
+				const available = await new Promise<any[]>((resolve, reject) => {
+					C.ObjectSearch(spaceId, [ { relationKey: 'id', condition: I.FilterCondition.In, value: chunk } ],
+						[], J.Relation.default, '', 0, chunk.length, message => {
+							if (message?.error?.code !== 0) reject(new Error('Could not read board objects'));
+							else resolve(message.records || []);
+						});
+				});
+				for (const record of available) if (canUpdateLinks(readonly, record)) editable.add(record.id);
+			};
+			for (const [ recordId, value ] of patches) {
+				if (!isCurrent()) return false;
+				if (!editable.has(recordId)) continue;
+				if (!await updateBlackboardGeometry({ rootId, blockId: block.id, viewId, subId, recordId, geometryKey, patch: value, spaceId,
+					viewName: view?.name, readonly, onlyIfAbsent: true })) return false;
+			};
+			const success = isCurrent() && await publishBlackboardMode(preferenceKey, true);
+			if (success && editable.size < ids.length) Preview.toastShow({ text: translate('blockDataviewBlackboardSyncSkipped') });
+			return success;
+		};
+		void publish().then(success => {
+			if (cancelled || !mounted.current) return;
+			setPublishing(false);
+			if (!success && !getSharedBlackboardMode(preferenceKey)) {
+				setPublishFailed(true);
+				Preview.toastShow({ text: translate('blockDataviewBlackboardSyncError') });
+			};
+		}).catch(() => {
+			if (!cancelled && mounted.current) { setPublishing(false); setPublishFailed(true); };
+		});
+		return () => { cancelled = true; publishAttempt.current = false; };
+	}, [ shared, readonly, publishFailed, migrationStatus ]);
+
 	const grid = gridInterval(camera.zoom) * camera.zoom;
 	const commonProps = { rootId, blockId: block.id, subId, relationKeys, readonly: readonly || !subscriptionReady, viewProps: props };
 	return (
-		<div ref={hostRef} className="blackboardHost" style={isInline ? { height: state.height } : undefined} onMouseDown={event => event.stopPropagation()}>
+		<div ref={hostRef} className="blackboardHost" style={isInline && !props.fullWindow ? { height: state.height } : undefined} onMouseDown={event => event.stopPropagation()}>
 			<div ref={canvasRef} className="blackboardCanvas" tabIndex={0}
 				style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${camera.x - grid / 2}px ${camera.y - grid / 2}px` }}
 				onPointerDown={start} onPointerMove={move}
@@ -519,7 +697,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 							<div key={id} className={`blackboardNode ${color ? `cardColor-${color}` : ''} ${selected ? 'isSelected' : ''} ${locatedId === id ? 'isLocated' : ''}`}
 								data-id={id} style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
 								<BlackboardCard {...commonProps} record={objects.get(id)} />
-								{directions.map(direction => <span key={direction} className="blackboardGrip" data-direction={direction} />)}
+							{!geometryReadonly && canUpdateLinks(readonly, objects.get(id)) && directions.map(direction => <span key={direction} className="blackboardGrip" data-direction={direction} />)}
 								{SIDES.filter(side => selected || occupied.get(id)?.has(side) || (target?.id === id && target.side === side)).map(side => (
 									<button type="button" key={side} className={`blackboardPort ${target?.id === id && target.side === side ? 'isTarget' : ''}`}
 										data-side={side} aria-label={translate('blockDataviewBlackboardPort')} />
@@ -531,7 +709,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 				{preview.selectionRect && <div className="blackboardSelection" style={{ left: preview.selectionRect.x, top: preview.selectionRect.y, width: preview.selectionRect.width, height: preview.selectionRect.height }} />}
 			</div>
 			<BlackboardDrawer records={subscriptionReady ? records : []} placedIds={placedIds} cardProps={commonProps}
-				colorRelationKey={colorRelationKey} onLocate={onLocate} />
+				colorRelationKey={colorRelationKey} onLocate={onLocate} readOnly={geometryReadonly} />
 			<div className="blackboardControls">
 				<button type="button" className="blackboardFit" aria-label={translate('blockDataviewBlackboardFit')}
 					title={translate('blockDataviewBlackboardFit')} onClick={fit}>
@@ -540,14 +718,29 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 				<button type="button" aria-label={translate('blockDataviewBlackboardZoomOut')} onClick={() => zoom(1 / 1.2)}>&minus;</button>
 				<span>{Math.round(camera.zoom * 100)}%</span>
 				<button type="button" aria-label={translate('blockDataviewBlackboardZoomIn')} onClick={() => zoom(1.2)}>+</button>
-				{selectedEdge && <button type="button" className="blackboardSelectionAction" disabled={shouldMigrate || busyLink || !canUpdateLinks(readonly, objects.get(selectedEdge.from))}
+				<button type="button" className="blackboardFullWindowToggle" aria-pressed={props.fullWindow}
+					aria-label={translate(props.fullWindow ? 'blockDataviewBlackboardExitFullWindow' : 'blockDataviewBlackboardFullWindow')}
+					title={translate(props.fullWindow ? 'blockDataviewBlackboardExitFullWindow' : 'blockDataviewBlackboardFullWindow')}
+					onClick={props.onToggleFullWindow}>
+					<Icon name={props.fullWindow ? 'type/contract' : 'type/expand'} size={18} />
+				</button>
+				{publishing && !shared && <span>{translate('blockDataviewBlackboardSyncPublishing')}</span>}
+				{publishFailed && !shared && <button type="button" className="blackboardSelectionAction" onClick={() => {
+					publishAttempt.current = false;
+					setPublishFailed(false);
+				}}>{translate('blockDataviewBlackboardSyncRetry')}</button>}
+				{archivedProperties && !readonly && <button type="button" className="blackboardSelectionAction"
+					disabled={restoringProperties} onClick={() => void restoreProperties()}>
+					{translate('blockDataviewBlackboardRestoreProperties')}
+				</button>}
+				{selectedEdge && <button type="button" className="blackboardSelectionAction" disabled={geometryReadonly || busyLink || !canUpdateLinks(readonly, objects.get(selectedEdge.from))}
 					onClick={() => mutateLink(selectedEdge.from, selectedEdge.to, null, false)}>
 					{translate('blockDataviewBlackboardRemoveLink')} &middot; {U.Object.name(objects.get(selectedEdge.from))} &rarr; {U.Object.name(objects.get(selectedEdge.to))}
 				</button>}
-				{!selectedEdge && Array.from(selection).some(id => objects.has(id) && state.positions[id]) &&
+				{!geometryReadonly && !selectedEdge && Array.from(selection).some(id => canUpdateLinks(readonly, objects.get(id)) && state.positions[id]) &&
 					<button type="button" className="blackboardSelectionAction" onClick={removeSelection}>{translate('blockDataviewBlackboardRemove')}</button>}
 			</div>
-			{isInline && (
+			{isInline && !props.fullWindow && (
 				<button type="button" className="blackboardResize" aria-label={translate('blockDataviewBlackboardResize')}
 					role="separator" aria-orientation="horizontal" aria-valuemin={MIN_HEIGHT} aria-valuemax={MAX_HEIGHT} aria-valuenow={state.height}
 					onPointerDown={onResizeStart} onPointerMove={onResizeMove} onPointerUp={onResizeEnd} onLostPointerCapture={onResizeEnd}
@@ -566,4 +759,4 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	);
 });
 
-export default BlackboardHost;
+export default observer(BlackboardHost);

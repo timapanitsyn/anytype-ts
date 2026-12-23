@@ -2,6 +2,7 @@ import React, { forwardRef, useRef, useImperativeHandle, useEffect, } from 'reac
 import { InputWithLabel, MenuItemVertical } from 'Component';
 import * as I from 'Interface';
 import { getBlackboardPreferenceKey, useBlackboardLayout } from '../../../block/dataview/view/blackboard/layoutPreference';
+import { removeViewWithBlackboardCleanup } from '../../../block/dataview/view/blackboard/viewCleanup';
 
 const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
@@ -263,7 +264,7 @@ const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 					};
 
 					if (next) {
-						C.BlockDataviewViewDelete(rootId, blockId, view.id, () => {
+						removeViewWithBlackboardCleanup(rootId, blockId, view.id, () => {
 							if (current.id == view.id) {
 								loadData(next.id, 0);
 							};

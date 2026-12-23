@@ -2,7 +2,7 @@
 
 Choose Settings → Layout → Blackboard in a collection or query. Create a separate view first to keep another layout available. Graph stays available as its own tile. Heart receives the standard Graph type, so other clients show Graph. A default view name may change with the layout. Custom names are retained.
 
-The desktop stores the mode, placements, camera and connection routing locally per account, space, root, block and view. A duplicated view has a new ID and starts without the original local preferences. Clearing local app storage loses the layout.
+The desktop stores camera, zoom, inline height and card color locally per account, space, root, block and view. The Blackboard layout marker is stored in the synchronized dataview block fields. A duplicated view has a new ID and starts with its own geometry and connections.
 
 ## Card colors
 
@@ -11,7 +11,7 @@ In Layout, choose Color cards by and select a status or tag property. Blackboard
 ## Cards and connections
 
 - Hovering gives the card a subtle background tint like Kanban. Click the title to open an object. Click the card background to select it. Edit values directly on the card. Choose visible fields in the standard view Properties menu. Old toolbar selections are ignored. Page content stays in the object popup.
-- Drag the background of a card to move it. Placement, movement and resizing snap to the visible dots at the current zoom. Multi-card moves preserve relative offsets. Resize from any edge or corner. Shift-click or Shift-drag the background for multi-selection. Remove from board clears placement only.
+- Drag the background of a card to move it. Placement, movement and resizing snap to the visible dots at the current zoom. Multi-card moves preserve relative offsets. Resize from any edge or corner. Shift-click or Shift-drag the background for multi-selection. Remove from board clears placement only. Geometry edits require write access to the board and the affected card.
 - Drag a selected card's port to another card in the same space. The source must be editable. Removing an arrow updates the source object's property.
 
 ## Connection scope in v19
@@ -20,15 +20,29 @@ Each view uses its own multi-object property. The English name includes the view
 
 The Shared selector is hidden. Existing board-specific views keep their data. On opening a legacy shared view the client takes a one-time snapshot of directed links between placed objects in the filtered result. Panning and zooming do not affect this selection. The client adds these links to the board property, keeping existing links and leaving the original Blackboard connections property untouched. Later changes to filters or placements do not import additional shared arrows.
 
-The migration record is local to the account, device and view. Opening another device with an old layout can trigger that device's own import. Copying an arrow changes real object properties. The user must have write access to the source.
+In v19 the migration record was local to the account, device and view. In v20 the shared layout marker stops subsequent devices from importing their old connections again. Copying an arrow changes real object properties. The user must have write access to the source.
 
-- The four-corner button in the bottom-right zoom controls fits the visible board contents. The controls leave space for the inline resize handle.
+### Temporary compatibility code
+
+The legacy shared-arrow import (`migration.ts`, its host orchestration and the related storage progress keys) is temporary. Keep it through the next approximately two Blackboard builds so existing profiles can upgrade. Review usage and migration completion around v22, then remove the legacy import path, its messages and tests as part of the next cleanup. The permanent per-board relationship and geometry synchronization continue to operate independently. The retention schedule applies to migration code, not to deleting the original shared property or its existing values.
+
+## Shared geometry and cleanup
+
+Each board has two deterministic, ordinary Anytype properties. Blackboard connections is an unrestricted multi-object property containing outgoing links. Blackboard geometry is a versioned long-text property containing a card's position, size and outgoing edge ports. Both values live on the source card. The board identifier depends on its root, block and view IDs, so boards using the same objects have independent layouts.
+
+The client saves the geometry after a placement, move, resize or routing interaction. Native subscriptions deliver changes to other clients. The client merges patches with a freshly read card value, serializes local writes to a given card, and checks the resulting value. Changes to different cards use distinct object values. Heart has no compare-and-swap for this text property, so simultaneous writes to the same card can still overwrite each other across devices. A multi-card move consists of individual native changes and may partly succeed if access changes. Removing a card from the canvas writes a null position with retained routes, which prevents old local geometry from restoring it.
+
+When opening a legacy local board for the first time, the client finishes the connection migration, copies its existing geometry only into absent values, then publishes the shared layout marker. It retains the old local data for recovery. If copying fails, Retry sync is available. If clients independently upgrade the same legacy board before receiving the shared marker, they may contribute different initial geometry; the earliest existing value for each card takes precedence on subsequent imports.
+
+Deleting a view through the native view controls archives only the two exact, validated properties for that view after confirmed deletion. The archived properties and values remain recoverable in the Bin. If Undo restores the view, the board offers Restore board properties. Restoration is also possible from the Bin or the archive notification. Root and inline-block deletion can be undone and do not trigger this cleanup. A cleanup operation and an in-flight write from another device are separate transactions. No cleanup is triggered by hiding a card, filtering, changing layout, closing, or moving an object to the Bin.
+
+- The four-corner button in the bottom-right zoom controls fits the visible board contents. The expand/contract button fills the application window and returns to the previous layout, also available via Escape. Standalone boards fill the remaining viewport below native headers and filters. Inline boards retain their adjustable height outside full-window mode.
 
 ## Object drawer
 
 - Start with a collection or query. Keep its active filters and search scope. Linked neighbours from ObjectGraph may fall outside this scope, so use the dataview search path instead.
 - Search within the drawer by display name. Unplaced excludes IDs already on the board. All includes placed items and lets the user locate them. Object IDs distinguish equal titles.
-- Unplaced shows read-only previews using the configured property order and card color. Drag anywhere on a preview to place it. All keeps the compact list for locating cards. Placement is local to the account, space, root, block and view. It must never add or remove a collection member, edit a relation, or delete an object.
+- Unplaced shows read-only previews using the configured property order and card color. Drag anywhere on a preview to place it. All keeps the compact list for locating cards. Placement is stored on the source card in its board geometry property. It must never add or remove a collection member or delete an object.
 - Resize the inline area from its bottom edge. Store the final height locally. The standard embed block stores size on the block itself, which would couple unrelated views here.
 
 ## Performance checks

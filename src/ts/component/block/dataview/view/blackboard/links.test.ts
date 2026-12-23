@@ -14,7 +14,7 @@ function setup (existing: any = relation) {
 	if (existing) stored.set(existing.relationKey, existing);
 	const toastShow = vi.fn();
 	vi.stubGlobal('S', {
-		Record: { getRelationByKey: (key: string) => stored.get(key), getRelations: () => [ ...stored.values() ] },
+		Record: { getRelationByKey: (key: string) => stored.get(key), getRelations: () => [ ...stored.values() ], getView: () => ({ id: 'view' }) },
 		Detail: { get: (_subId: string, id: string) => records.get(id), update: (_subId: string, item: any) => { stored.set(item.details.relationKey, item.details); } },
 		Block: { isAllowed: (restrictions: number[], flags: number[]) => !flags.some(flag => (restrictions || []).includes(flag)) },
 	});
@@ -25,7 +25,10 @@ function setup (existing: any = relation) {
 	vi.stubGlobal('Preview', { toastShow });
 	const search = vi.fn((...args) => {
 		const filter = args[1][0];
-		args[args.length - 1]({ records: filter.relationKey == 'id' ? filter.value.map(id => records.get(id)).filter(Boolean) : stored.has(filter.value) ? [ stored.get(filter.value) ] : [] });
+		let property = stored.get(filter.value);
+		if (property?.isArchived && !args[1].some(it => it.relationKey === 'isArchived')) property = null;
+		if (property?.isDeleted && !args[1].some(it => it.relationKey === 'isDeleted')) property = null;
+		args[args.length - 1]({ records: filter.relationKey == 'id' ? filter.value.map(id => records.get(id)).filter(Boolean) : property ? [ property ] : [] });
 	});
 	const create = vi.fn((...args) => {
 		const details = { ...relation, ...args[0], id: `property-${args[0].relationKey}` };
@@ -191,5 +194,28 @@ describe('Blackboard relation links', () => {
 		expect(modify).not.toHaveBeenCalled();
 		expect(callback).toHaveBeenCalledTimes(2);
 		expect(callback).toHaveBeenLastCalledWith(false);
+	});
+	it('refuses to recreate archived and deleted board properties', () => {
+		const { stored, create, modify } = setup({ ...relation, isArchived: true });
+		const callback = vi.fn();
+		updateLink(params, callback);
+		stored.set(boardKey, { ...relation, isDeleted: true });
+		updateLink(params, callback);
+		expect(callback.mock.calls).toEqual([ [ false ], [ false ] ]);
+		expect(create).not.toHaveBeenCalled();
+		expect(modify).not.toHaveBeenCalled();
+	});
+	it('refuses late creation after the specified dataview was removed', () => {
+		const { search, create, modify } = setup(null);
+		const callback = vi.fn();
+		const perform = search.getMockImplementation();
+		search.mockImplementationOnce((...args) => {
+			vi.spyOn(S.Record, 'getView').mockReturnValue(undefined);
+			perform(...args);
+		});
+		updateLink({ ...params, viewId: 'view' }, callback);
+		expect(callback).toHaveBeenLastCalledWith(false);
+		expect(create).not.toHaveBeenCalled();
+		expect(modify).not.toHaveBeenCalled();
 	});
 });

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Storage from 'Lib/storage';
 import GraphLayout from '../graphLayout';
-import { getBlackboardPreferenceKey, isBlackboardEnabled, setBlackboardEnabled, getBlackboardColorRelationKey, setBlackboardColorRelationKey, useBlackboardColorRelationKey } from './layoutPreference';
+import { getBlackboardPreferenceKey, isBlackboardEnabled, setBlackboardEnabled, getBlackboardColorRelationKey, setBlackboardColorRelationKey, useBlackboardColorRelationKey, getSharedBlackboardMode, publishBlackboardMode } from './layoutPreference';
 import { readBlackboard, writeBlackboard } from './model';
 
 vi.mock('Lib/storage', () => ({ default: { get: vi.fn(), set: vi.fn(), getAccountId: vi.fn() } }));
@@ -47,6 +47,37 @@ describe('Blackboard layout preference', () => {
 		expect(render()).toBe('<span>Blackboard</span>');
 		setBlackboardEnabled(key, false);
 		expect(render()).toBe('<span>Graph</span>');
+	});
+
+	it('publishes the shared view marker while preserving native fields and other view markers', async () => {
+		const key = getBlackboardPreferenceKey('root', 'block', 'view');
+		const other = getBlackboardPreferenceKey('root', 'block', 'other');
+		const block = { fields: { native: 'keep' } };
+		vi.stubGlobal('S', { Common: commonMock, Block: { getLeaf: () => block, checkFlags: () => true }, Record: { getView: () => ({ id: 'view' }) } });
+		vi.stubGlobal('U', { Space: { canMyParticipantWrite: () => true } });
+		const write = vi.fn((_root, _block, fields, cb) => { block.fields = fields; cb({ error: { code: 0 } }); });
+		vi.stubGlobal('C', { BlockSetFields: write });
+		await Promise.all([ publishBlackboardMode(key, true), publishBlackboardMode(other, true) ]);
+		expect(block.fields.native).toBe('keep');
+		expect(getSharedBlackboardMode(key)).toBe('enabled');
+		expect(getSharedBlackboardMode(other)).toBe('enabled');
+		// Different local account, same synchronized dataview.
+		vi.mocked(Storage.getAccountId).mockReturnValueOnce('colleague');
+		expect(isBlackboardEnabled(getBlackboardPreferenceKey('root', 'block', 'view'))).toBe(true);
+		await publishBlackboardMode(key, false);
+		expect(isBlackboardEnabled(key)).toBe(false);
+		expect(isBlackboardEnabled(other)).toBe(true);
+	});
+
+	it('does not publish a view marker without write access', async () => {
+		const block = { fields: {} };
+		const key = getBlackboardPreferenceKey('root', 'block', 'view');
+		vi.stubGlobal('S', { Common: commonMock, Block: { getLeaf: () => block, checkFlags: () => true }, Record: { getView: () => ({ id: 'view' }) } });
+		vi.stubGlobal('U', { Space: { canMyParticipantWrite: () => false } });
+		const write = vi.fn();
+		vi.stubGlobal('C', { BlockSetFields: write });
+		expect(await publishBlackboardMode(key, true)).toBe(false);
+		expect(write).not.toHaveBeenCalled();
 	});
 
 	it('persists and publishes per-view card color changes independently of canvas edits', () => {

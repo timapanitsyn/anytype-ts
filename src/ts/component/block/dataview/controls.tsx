@@ -9,6 +9,7 @@ import Head from './head';
 import * as I from 'Interface';
 import * as M from 'Model';
 import Storage from 'Lib/storage';
+import { removeViewWithBlackboardCleanup } from './view/blackboard/viewCleanup';
 
 interface Props extends I.ViewComponent {
 	onFilterChange?: (v: string) => void; 
@@ -162,7 +163,7 @@ const Controls = forwardRef<ControlsRefProps, Props>((props, ref) => {
 		};
 
 		if (next) {
-			C.BlockDataviewViewDelete(rootId, block.id, view.id, () => {
+			removeViewWithBlackboardCleanup(rootId, block.id, view.id, () => {
 				if (view.id == current.id) {
 					onViewSet(next);
 				};

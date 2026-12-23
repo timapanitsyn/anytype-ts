@@ -60,6 +60,7 @@ export function linkOperation (key: string, values: string[], sourceId: string, 
 interface LinkUpdate {
 	rootId: string;
 	blockId: string;
+	viewId?: string;
 	subId: string;
 	recordId: string;
 	targetId: string;
@@ -74,8 +75,13 @@ interface LinkUpdate {
 const pending = new Set<string>();
 
 /** Query the reserved property by its actual key, including records absent from the UI store. */
-function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string, create: boolean, callback: (relation: any, error?: string) => void) {
-	const filters = [ { relationKey: 'relationKey', condition: I.FilterCondition.Equal, value: linkKey } ];
+function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string, create: boolean, canWrite: () => boolean, callback: (relation: any, error?: string) => void) {
+	// Include archived/deleted definitions to prevent stale writes recreating a removed board property.
+	const filters = [
+		{ relationKey: 'relationKey', condition: I.FilterCondition.Equal, value: linkKey },
+		{ relationKey: 'isArchived', condition: I.FilterCondition.None, value: null },
+		{ relationKey: 'isDeleted', condition: I.FilterCondition.None, value: null },
+	];
 	const accept = (relation: any) => {
 		if (!isBlackboardLinkRelation(relation, spaceId, linkKey) || !relation.id) {
 			callback(null, translate('blockDataviewBlackboardLinkInvalidProperty'));
@@ -95,7 +101,7 @@ function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string,
 			callback(null, translate('blockDataviewBlackboardLinkInvalidProperty'));
 		} else if (records.length) {
 			accept(records[0]);
-		} else if (create) {
+		} else if (create && canWrite()) {
 			C.ObjectCreateRelation({
 				name: getLinkName(linkKey, viewName),
 				relationKey: linkKey,
@@ -128,7 +134,8 @@ export function readLegacyLinkRelation (spaceId: string): Promise<boolean> {
 };
 /** Read independently of the view filters and use Heart's atomic list delta operation. */
 export function updateLink (params: LinkUpdate, callback: (success: boolean, linkKey?: string) => void) {
-	const { rootId, subId, recordId, targetId, add, readonly, linkKey, viewName = '' } = params;
+	const { rootId, blockId, viewId, subId, recordId, targetId, add, readonly, linkKey, viewName = '' } = params;
+	const viewExists = () => !viewId || (linkKey === getBlackboardConnectionProperty(rootId, blockId, viewId) && Boolean(S.Record.getView(rootId, blockId, viewId)));
 	// Migration supplies the snapshot's space even if its cards are now filtered out.
 	const record = params.spaceId ? null : S.Detail.get(subId, recordId);
 	const spaceId = params.spaceId || record?.spaceId || S.Detail.get(rootId, rootId).spaceId;
@@ -141,7 +148,7 @@ export function updateLink (params: LinkUpdate, callback: (success: boolean, lin
 		fail(translate('blockDataviewBlackboardLinkInvalidProperty'));
 		return;
 	};
-	if (!spaceId || readonly || !U.Space.canMyParticipantWrite(spaceId) || (!params.spaceId && !canUpdateLinks(readonly, record)) || !recordId || !targetId || recordId == targetId) {
+	if (!spaceId || readonly || !viewExists() || !U.Space.canMyParticipantWrite(spaceId) || (!params.spaceId && !canUpdateLinks(readonly, record)) || !recordId || !targetId || recordId == targetId) {
 		fail(translate('blockDataviewBlackboardLinkPermission'));
 		return;
 	};
@@ -169,12 +176,12 @@ export function updateLink (params: LinkUpdate, callback: (success: boolean, lin
 		});
 	};
 	read(add, (source, target) => {
-		if (source.spaceId !== spaceId || !canUpdateLinks(readonly, source) || (add && (target.spaceId !== spaceId || target.isDeleted || target.isArchived))) {
+		if (!viewExists() || source.spaceId !== spaceId || !canUpdateLinks(readonly, source) || (add && (target.spaceId !== spaceId || target.isDeleted || target.isArchived))) {
 			finish(false, translate('blockDataviewBlackboardLinkPermission'));
 			return;
 		};
-		ensureLinkRelation(spaceId, linkKey, viewName, add, (relation, error) => {
-			if (!relation) {
+		ensureLinkRelation(spaceId, linkKey, viewName, add, viewExists, (relation, error) => {
+			if (!relation || !viewExists()) {
 				finish(false, error);
 				return;
 			};

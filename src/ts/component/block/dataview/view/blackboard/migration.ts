@@ -21,6 +21,7 @@ interface MigrationParams {
 	spaceId: string;
 	rootId: string;
 	blockId: string;
+	viewId?: string;
 	subId: string;
 	linkKey: string;
 	viewName?: string;
@@ -133,7 +134,7 @@ async function runMigration (params: MigrationParams) {
 				// Persist the attempt first and never replay an uncertain write.
 				save({ ...progress, phase: 'attempted' });
 				const success = await new Promise<boolean>(resolve => updateLink({
-					spaceId: params.spaceId, rootId: params.rootId, blockId: params.blockId, subId: params.subId,
+					spaceId: params.spaceId, rootId: params.rootId, blockId: params.blockId, viewId: params.viewId, subId: params.subId,
 					recordId: edge.from, targetId: edge.to, add: true, readonly, linkKey, viewName: params.viewName, silent: true,
 				}, resolve));
 				if (success) save({ ...progress, phase: 'copied' });
