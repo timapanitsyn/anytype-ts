@@ -151,6 +151,10 @@ const Block = forwardRef<Ref, Props>((props, ref) => {
 		const { focused, range } = focus.state;
 		const selection = S.Common.getRef('selectionProvider');
 		const selectedIds = selection?.get(I.SelectType.Block, false) || [];
+		// Inline dataview record context menus own their contents. The block menu belongs to its gripper.
+		if (block.isDataview() && nodeRef.current?.classList.contains('isInline')) {
+			return;
+		};
 		const hasMultipleBlocksSelected = selectedIds.length > 1;
 
 		if (!U.Common.isPlatformMac() && e.ctrlKey) {

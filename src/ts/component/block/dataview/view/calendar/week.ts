@@ -37,6 +37,22 @@ export interface Day {
 	d: number;
 };
 
+export const NO_DATE_DAY: Day = { y: 0, m: 0, d: 0 };
+
+export function isNoDateDay ({ y, m, d }: Day) {
+	return y == 0 && m == 0 && d == 0;
+};
+
+export function calendarDayFilters (relationKey: string, format: I.RelationType, first: Day, last: Day = first): I.Filter[] {
+	if (isNoDateDay(first)) {
+		return [ { relationKey, condition: I.FilterCondition.Empty, value: null, format } ];
+	};
+	return [
+		{ relationKey, condition: I.FilterCondition.GreaterOrEqual, value: U.Date.timestamp(first.y, first.m, first.d, 0, 0, 0), quickOption: I.FilterQuickOption.ExactDate, format },
+		{ relationKey, condition: I.FilterCondition.LessOrEqual, value: U.Date.timestamp(last.y, last.m, last.d, 23, 59, 59), quickOption: I.FilterQuickOption.ExactDate, format },
+	];
+};
+
 export function dayKey ({ y, m, d }: Day) {
 	return [ y, m, d ].join('-');
 };
@@ -45,13 +61,40 @@ export function weekTarget (scope: string, day: Day, lane = '', record = '', sub
 	return [ 'calendarWeek', scope, dayKey(day), lane, record, subscriptionId ].map(encodeURIComponent).join('~');
 };
 
+const activeWeekDays = new Map<string, string>();
+
+export function registerWeekDay (scope: string, day: Day, subId: string) {
+	const key = weekTarget(scope, day);
+	activeWeekDays.set(subId, key);
+	return () => {
+		if (activeWeekDays.get(subId) == key) activeWeekDays.delete(subId);
+	};
+};
+
+export function isActiveWeekDay (scope: string, day: Day, subId: string) {
+	return activeWeekDays.get(subId) == weekTarget(scope, day);
+};
+
+export function monthTarget (scope: string, day: Day, record = '', subscriptionId = '') {
+	return [ 'calendarMonth', scope, dayKey(day), '', record, subscriptionId ].map(encodeURIComponent).join('~');
+};
+
+export function parseMonthTarget (scope: string, target: string) {
+	return parseCalendarTarget('calendarMonth', scope, target);
+};
+
 export function parseWeekTarget (scope: string, target: string) {
+	return parseCalendarTarget('calendarWeek', scope, target);
+};
+
+function parseCalendarTarget (expectedType: string, scope: string, target: string) {
 	try {
 		const [ type, targetScope, date, lane, record, subscriptionId ] = target.split('~').map(decodeURIComponent);
-		if (type != 'calendarWeek' || targetScope != scope || !/^\d{1,4}-\d{1,2}-\d{1,2}$/.test(date)) {
+		if (type != expectedType || targetScope != scope || !/^\d{1,4}-\d{1,2}-\d{1,2}$/.test(date)) {
 			return null;
 		};
 		const [ y, m, d ] = date.split('-').map(Number);
+		if (expectedType == 'calendarWeek' && !isNoDateDay({ y, m, d }) && (m < 1 || m > 12 || d < 1 || d > 31)) return null;
 		return { day: { y, m, d }, lane, record, subscriptionId };
 	} catch {
 		return null;
@@ -80,6 +123,7 @@ export function moveGroupValues (values: string[], source: string, target: strin
 };
 
 export function dropTimestamp (day: Day, targetValue: number, position: I.BlockPosition) {
+	if (isNoDateDay(day)) return null;
 	const { y, m, d } = day;
 	const start = U.Date.timestamp(y, m, d, 0, 0, 0);
 	const end = U.Date.timestamp(y, m, d, 23, 59, 59);

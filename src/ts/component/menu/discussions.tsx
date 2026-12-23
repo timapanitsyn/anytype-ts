@@ -51,7 +51,7 @@ const MeasuredRow = forwardRef<HTMLDivElement, MeasuredRowProps>(({ style, class
 const MenuDiscussions = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const { param, position, close } = props;
 	const { isPopup = false } = param.data;
-	const { space, showRelativeDates, dateFormat } = S.Common;
+	const { space, showRelativeDates, dateFormat, timeFormat } = S.Common;
 	const [ tab, setTab ] = useState<Tab>('inbox');
 	const [ inboxFilter, setInboxFilter ] = useState<InboxFilter>(() => S.Discussions.getInboxFilter(space));
 	const [ retained, setRetained ] = useState<string[]>([]);
@@ -499,7 +499,7 @@ const MenuDiscussions = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const renderEntry = (entry: DiscussionInboxEntry, primary: boolean) => {
 		const createdAt = entry.createdAt || entry.message.createdAt;
 		const relative = showRelativeDates && U.Date.dayString(createdAt);
-		const date = relative || (U.Date.isToday(createdAt) ? U.Date.timeWithFormat(S.Common.timeFormat, createdAt) : U.Date.dateWithFormat(dateFormat, createdAt));
+		const date = [ relative || U.Date.dateWithFormat(dateFormat, createdAt), U.Date.timeWithFormat(timeFormat, createdAt) ].join(', ');
 		const sourceName = getSourceName(entry);
 		const stateLabel = translate(entry.unread ? 'discussionsMarkAsRead' : 'blockChatMarkAsUnread');
 		const excerpt = getExcerpt(entry);

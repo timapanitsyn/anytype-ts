@@ -4,6 +4,7 @@ import { getRange } from 'selection-ranges';
 import * as I from 'Interface';
 import * as M from 'Model';
 import { focus } from 'Lib/focus';
+import { getSelectionObjectId } from '../block/dataview/view/board/drag';
 
 interface Props {
 	children?: ReactNode;
@@ -23,6 +24,8 @@ interface TextSelectionState {
 
 interface SelectionRefProps {
 	get(type: I.SelectType): string[];
+	getRecordInstances(): string[];
+	setRecordInstances(ids: string[]): void;
 	getForClick(id: string, withChildren: boolean, save: boolean): string[];
 	set(type: I.SelectType, ids: string[]): void;
 	clear(): void;
@@ -30,6 +33,7 @@ interface SelectionRefProps {
 	renderSelection(): void;
 	isSelecting(): boolean;
 	setIsSelecting(v: boolean): void;
+	cancelGesture(): void;
 	hide(): void;
 	rebind(): void;
 	setContextMenuHandler(handler: ContextMenuHandler | null): void;
@@ -64,6 +68,9 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	const rectRef = useRef(null);
 	const allowRect = useRef(false);
 	const target = useRef(null);
+	const inlineScope = useRef<HTMLElement | null>(null);
+	const weekScope = useRef<HTMLElement | null>(null);
+	const weekCardPress = useRef(false);
 	const contextMenuHandler = useRef<ContextMenuHandler | null>(null);
 
 	const mouseEvents = useRef<[string, EventListener][]>([]);
@@ -156,7 +163,29 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 			clearTextSelection();
 		};
 
-		const targetValue = (e.target as HTMLElement).closest('.value');
+		const mouseTarget = e.target as HTMLElement;
+		inlineScope.current = mouseTarget.closest<HTMLElement>('.block.blockDataview.isInline');
+		weekScope.current = mouseTarget.closest<HTMLElement>('.viewContent.calendarWeek');
+		weekCardPress.current = !!weekScope.current && !!mouseTarget.closest('.weekCard');
+		if (weekScope.current && (!mouseTarget.closest('.calendarWeekScroll') ||
+			mouseTarget.closest('input, textarea, select, button, [contenteditable="true"]'))) {
+			weekScope.current = null;
+			weekCardPress.current = false;
+			inlineScope.current = null;
+			return;
+		};
+		// In an embedded view, native inputs and the view header keep their normal interactions.
+		// A marquee starts only within the record area and is local to that view.
+		if (inlineScope.current && (!mouseTarget.closest('.viewContent') ||
+			mouseTarget.closest('input, textarea, select, button, [contenteditable="true"]'))) {
+			if (!keyboard.isSelectionClearDisabled) {
+				clear();
+			};
+			inlineScope.current = null;
+			return;
+		};
+
+		const targetValue = inlineScope.current || weekScope.current ? null : mouseTarget.closest('.value');
 		const targetBlock = targetValue?.closest('.block');
 
 		textAnchorId.current = (targetBlock && targetValue?.closest('.blocks')) ? String(targetBlock.getAttribute('data-id') || '') : '';
@@ -187,9 +216,18 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 		};
 
 		initNodes();
-		target.current = (e.target as HTMLElement).closest('.selectionTarget');
+		target.current = getMouseTarget(mouseTarget);
+		if (inlineScope.current || weekScope.current) {
+			// Modifier selection cannot carry selected editor blocks or records from another view.
+			const available = new Set(nodes.current.map(it => it.id));
+			ids.current.set(I.SelectType.Block, []);
+			ids.current.set(I.SelectType.Record, get(I.SelectType.Record).filter(id => available.has(id)));
+			idsOnStart.current = new Map(ids.current);
+			renderSelection();
+			allowRect.current = true;
+		};
 
-		if (e.shiftKey && focused) {
+		if (e.shiftKey && focused && !inlineScope.current && !weekScope.current) {
 			const type = target.current?.getAttribute('data-type') as I.SelectType;
 			const id = target.current?.getAttribute('data-id');
 			const ids = get(type);
@@ -210,13 +248,24 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 		U.Dom.addEvents(window, mouseEvents.current);
 	};
 
+	const getMouseTarget = (element: HTMLElement) => {
+		const el = element?.closest?.('.weekCard')?.querySelector('.selectionTarget') || element?.closest?.('.selectionTarget');
+		if (el?.closest('.block.blockDataview.isInline') &&
+			(el.getAttribute('data-type') != I.SelectType.Record)) {
+			return null;
+		};
+		return el;
+	};
+
 	const initNodes = () => {
 		const container = getPageContainer();
 		if (!container) {
 			return;
 		};
 
-		const list = U.Dom.selectAll('.selectionTarget', container);
+		const list = U.Dom.selectAll('.selectionTarget', weekScope.current || inlineScope.current || container);
+		nodes.current = [];
+		cacheNodeMap.current.clear();
 
 		list.forEach((el: Element) => {
 			const id = el.getAttribute('data-id');
@@ -225,6 +274,11 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 			};
 
 			const type = el.getAttribute('data-type');
+			const inline = el.closest('.block.blockDataview.isInline');
+			if (weekScope.current ? (type != I.SelectType.Record || el.closest('.viewContent.calendarWeek') != weekScope.current) :
+				inlineScope.current ? (inline != inlineScope.current || type != I.SelectType.Record) : inline) {
+				return;
+			};
 			const node = { id, type, obj: el };
 
 			nodes.current.push(node);
@@ -235,6 +289,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	};
 	
 	const onMouseMove = (e: any) => {
+		if (weekCardPress.current) return;
 		if (keyboard.isSelectionDisabled || keyboard.isDragging) {
 			hide();
 			return;
@@ -293,6 +348,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 			initNodes();
 			startTop.current = st;
 		} else {
+			cacheNodeMap.current.clear();
 			nodes.current.forEach(it => cacheNode(it));
 		};
 
@@ -304,6 +360,24 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	};
 	
 	const onMouseUp = (e: any) => {
+		if (e.type == 'blur' && (inlineScope.current || weekScope.current)) {
+			// Losing window focus is not a click on a record or a change to the current selection.
+			scrollOnMove.onMouseUp(true);
+			clearState();
+			return;
+		};
+		if (weekCardPress.current && (e.shiftKey || e.altKey || keyboard.isCmd(e))) {
+			const clicked = getMouseTarget(e.target as HTMLElement);
+			const id = clicked?.getAttribute('data-id');
+			if (clicked == target.current && id) {
+				const selected = get(I.SelectType.Record);
+				const remove = e.altKey || (keyboard.isCmd(e) && selected.includes(id));
+				set(I.SelectType.Record, remove ? selected.filter(it => it != id) : selected.concat(id));
+			};
+			scrollOnMove.onMouseUp();
+			clearState();
+			return;
+		};
 		if (crossSelecting.current) {
 			finalizeCrossSelect();
 		};
@@ -318,7 +392,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 				};
 			} else {
 				if (keyboard.isCmd(e)) {
-					const t = (e.target as HTMLElement).closest('.selectionTarget');
+					const t = getMouseTarget(e.target as HTMLElement);
 					const type = t?.getAttribute('data-type') as I.SelectType;
 					const startRecordIds = idsOnStart.current.get(I.SelectType.Record) || [];
 
@@ -329,11 +403,11 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 				
 				const rootId = keyboard.getRootId();
 				const currentIds = get(I.SelectType.Block, false);
-				const target = (e.target as HTMLElement).closest('.selectionTarget') as HTMLElement;
+				const target = getMouseTarget(e.target as HTMLElement);
 				const id = target?.getAttribute('data-id');
 				const type = target?.getAttribute('data-type') as I.SelectType;
 
-				if (target && e.shiftKey && (type == I.SelectType.Block)) {
+				if (!inlineScope.current && !weekScope.current && target && e.shiftKey && (type == I.SelectType.Block)) {
 					const first = (currentIds.length && currentIds[0]) ? currentIds[0] : focusedId.current;
 
 					if (first && id && (first !== id)) {
@@ -346,7 +420,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 							const end = Math.max(idxStart, idxEnd);
 							const slice = list.slice(start, end + 1).
 								map(it => new M.Block(it)).
-								filter(it => it.isSelectable()).
+								filter(it => it.isSelectable() && !it.isDataview()).
 								map(it => it.id);
 
 							set(type, slice);
@@ -424,17 +498,28 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 			return { x: 0, y: 0, width: 0, height: 0 };
 		};
 
+		const weekScroll = node.type == I.SelectType.Record && node.obj.closest('.calendarWeekScroll');
 		let cache = cacheNodeMap.current.get(node.id);
-		if (cache) {
+		if (cache && (!weekScroll || cache.weekScrollLeft == weekScroll.scrollLeft)) {
 			return cache;
 		};
 
 		const elRect = node.obj.getBoundingClientRect();
 		const offset = { left: elRect.left + window.scrollX, top: elRect.top + window.scrollY };
 		const rect = U.Dom.getElementRect(node.obj);
+		let width = rect.width;
+		if (weekScroll) {
+			const viewport = weekScroll.getBoundingClientRect();
+			const left = viewport.left + weekScroll.clientLeft + window.scrollX;
+			const sticky = !node.obj.closest('.day.noDate') && weekScroll.querySelector('.table > .head > .noDate');
+			const visibleLeft = sticky ? Math.max(left, sticky.getBoundingClientRect().right + window.scrollX) : left;
+			const edge = Math.min(offset.left + width, left + weekScroll.clientWidth);
+			offset.left = Math.max(offset.left, visibleLeft);
+			width = Math.max(0, edge - offset.left);
+		};
 		const { x, y } = recalcCoords(offset.left, offset.top);
 
-		cache = { x, y, width: rect.width, height: rect.height };
+		cache = { x, y, width, height: rect.height, weekScrollLeft: weekScroll ? weekScroll.scrollLeft : 0 };
 
 		cacheNodeMap.current.set(node.id, cache);
 		return cache;
@@ -443,7 +528,7 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	const checkEachNode = (e: any, type: I.SelectType, rect: any, node: any, list: string[]): string[] => {
 		const cache = cacheNode(node);
 
-		if (!cache || !U.Common.rectsCollide(rect, cache)) {
+		if (!cache || (!cache.width && node.obj.closest('.calendarWeekScroll')) || !U.Common.rectsCollide(rect, cache)) {
 			return list;
 		};
 
@@ -939,6 +1024,9 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 		containerOffset.current = null;
 		allowRect.current = false;
 		target.current = null;
+		inlineScope.current = null;
+		weekScope.current = null;
+		weekCardPress.current = false;
 	};
 
 	const set = (type: I.SelectType, list: string[]) => {
@@ -989,6 +1077,46 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 		};
 
 		return ret;
+	};
+
+	// Selection geometry uses the board instance ID, while record commands still use the object ID.
+	const getObjectSelection = (type: I.SelectType, withChildren?: boolean): string[] => {
+		const list = get(type, withChildren);
+		return type == I.SelectType.Record ? U.Common.arrayUnique(list.map(id => getSelectionObjectId(id))) : list;
+	};
+
+	const setObjectSelection = (type: I.SelectType, list: string[]) => {
+		if (type != I.SelectType.Record) {
+			set(type, list);
+			return;
+		};
+		const current = get(type);
+		const wanted = new Set(list);
+		const next = current.filter(id => wanted.has(getSelectionObjectId(id)));
+		const represented = new Set(next.map(id => getSelectionObjectId(id)));
+		const missing = Array.from(wanted).filter(id => !represented.has(id));
+		const container = missing.length ? getPageContainer() : null;
+		let instances: Map<string, string> | null = null;
+		for (const id of missing) {
+			// Native record selections have a directly addressable target. Build the instance map only
+			// when an object ID has no ordinary selection target in the current page.
+			const nativeTarget = U.Dom.get(`selectionTarget-${id}`);
+			if (nativeTarget && container?.contains(nativeTarget) && nativeTarget.getAttribute('data-type') == I.SelectType.Record) {
+				next.push(id);
+				continue;
+			};
+			if (!instances) {
+				instances = new Map();
+				const targets = U.Dom.selectAll(`.selectionTarget[data-type="${I.SelectType.Record}"]`, container);
+				for (const target of targets) {
+					const instanceId = target.getAttribute('data-id') || '';
+					const objectId = getSelectionObjectId(instanceId);
+					if (instanceId && !instances.has(objectId)) instances.set(objectId, instanceId);
+				};
+			};
+			next.push(instances.get(id) || id);
+		};
+		set(type, next);
 	};
 
 	// Used to click and set selection automatically in block menu for example
@@ -1152,14 +1280,20 @@ const SelectionProvider = forwardRef<SelectionRefProps, Props>((props, ref) => {
 	}, []);
 
 	useImperativeHandle(ref, () => ({
-		get,
+		get: getObjectSelection,
+		getRecordInstances: () => get(I.SelectType.Record),
+		setRecordInstances: ids => set(I.SelectType.Record, ids),
 		getForClick,
-		set,
+		set: setObjectSelection,
 		clear,
 		scrollToElement,
 		renderSelection,
 		isSelecting: () => isSelecting.current,
 		setIsSelecting,
+		cancelGesture: () => {
+			scrollOnMove.onMouseUp(true);
+			clearState();
+		},
 		hide,
 		rebind,
 		setContextMenuHandler,

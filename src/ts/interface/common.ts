@@ -101,6 +101,7 @@ export interface Option {
 	name: string;
 	icon?: string;
 	iconParam?: I.IconParam;
+	tooltipParam?: Partial<I.TooltipParam>;
 	color?: string;
 	isSection?: boolean;
 	isDiv?: boolean;
@@ -537,6 +538,7 @@ export interface DragProviderRefProps {
 
 export interface DragComponentProps {
 	getNode: () => any;
+	getRecordNode?: (id: string) => HTMLElement | null;
 	onRecordDrop?: (targetId: string, ids: string[], position: I.BlockPosition) => void;
 };
 

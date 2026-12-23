@@ -47,6 +47,11 @@
 	}
 
 	.menu.menuSelect.skip { width: var(--menu-width-value); }
+	.menu.menuSelect.groupLinkActions { width: 156px; }
+	.menu.menuSelect.groupLinkActions.removeGroupValueAction {
+		width: max-content; max-width: calc(100vw - 20px);
+		.item .name { width: auto; min-width: 0px; }
+	}
 	.menu.menuSelect.skip {
 		.name { margin: 0px; width: calc(100% - 24px); @include text-overflow-nw; }
 	}

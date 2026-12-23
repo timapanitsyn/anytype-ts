@@ -1,6 +1,7 @@
 import React, { forwardRef, useRef, useState, useEffect, useImperativeHandle, memo, MouseEvent } from 'react';
 import { Cell, DropTarget, SelectionTarget, ObjectCover, Icon } from 'Component';
 import * as I from 'Interface';
+import { inlineSelectionId } from '../board/drag';
 
 interface Props extends I.ViewComponent {
 	style?: any;
@@ -136,6 +137,10 @@ const GalleryCard = forwardRef<I.RowRef, Props>((props, ref) => {
 			</div>
 		</div>
 	);
+
+	if (isInline) {
+		content = <SelectionTarget id={inlineSelectionId(block.id, record.id)} type={I.SelectType.Record}>{content}</SelectionTarget>;
+	};
 
 	if (!isInline) {
 		content = (

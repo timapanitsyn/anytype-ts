@@ -79,7 +79,7 @@
 			.card { width: 246px; display: flex; flex-direction: column; margin: 0px auto 8px auto; position: relative; z-index: 1; cursor: default; }
 			.card {
 				.cardContent {
-					border: 1px solid var(--color-shape-highlight-medium); border-radius: 8px; background: var(--color-bg-primary); transition: border-color $transitionCommon;
+					border: 1px solid var(--color-shape-highlight-medium); border-radius: 8px; background: var(--dataview-card-bg, var(--color-bg-primary)); transition: border-color $transitionCommon;
 					box-shadow: 0px 0px 4px rgba(0, 0, 0, 0.05);
 				}
 
@@ -94,6 +94,12 @@
 				.cellContent.c-longText {
 					.name { @include clamp3; }
 				}
+
+				.cardContent > .inner { position: relative; }
+				.removeFromColumn { position: absolute; top: 6px; right: 6px; z-index: 3; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); visibility: hidden; }
+				&:hover .removeFromColumn, &:has(.selectionTarget.isSelectionSelected) .removeFromColumn { visibility: visible; }
+				&:has(.removeFromColumn) .cellContent.isName { padding-right: 24px; }
+				&.isDragging .removeFromColumn, &.isClone .removeFromColumn { visibility: hidden; }
 
 				.selectionTarget.isSelectionSelected::after { left: 0px; width: 100%; border-radius: 8px; }
 			}

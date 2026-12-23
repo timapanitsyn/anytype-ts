@@ -96,8 +96,8 @@ const DragProvider = forwardRef<I.DragProviderRefProps, Props>((props, ref: any)
 
 	const getNodeRect = (el: any, data: any): { x: number, y: number, width: number, height: number } => {
 		const elRect = el.getBoundingClientRect();
-		const x = elRect.left + window.scrollX;
-		const width = U.Dom.contentWidth(el);
+		let x = elRect.left + window.scrollX;
+		let width = U.Dom.contentWidth(el);
 
 		let y = elRect.top + window.scrollY;
 		let height = U.Dom.contentHeight(el);
@@ -112,6 +112,20 @@ const DragProvider = forwardRef<I.DragProviderRefProps, Props>((props, ref: any)
 				y -= top + 2;
 				height += top + bot + 2;
 			};
+		};
+
+		// Week columns can extend past the horizontal viewport. Invisible parts must not
+		// participate in hit testing, especially when an inline calendar is between blocks.
+		const weekScroll = data.dropType == I.DropType.Record && el.closest('.calendarWeekScroll');
+		if (weekScroll) {
+			const viewport = weekScroll.getBoundingClientRect();
+			const left = viewport.left + weekScroll.clientLeft + window.scrollX;
+			const sticky = !el.closest('.day.noDate') && weekScroll.querySelector('.table > .head > .noDate');
+			const visibleLeft = sticky ? Math.max(left, sticky.getBoundingClientRect().right + window.scrollX) : left;
+			const right = left + weekScroll.clientWidth;
+			const edge = Math.min(x + width, right);
+			x = Math.max(x, visibleLeft);
+			width = Math.max(0, edge - x);
 		};
 
 		return { x, y, width, height };
@@ -848,6 +862,18 @@ const DragProvider = forwardRef<I.DragProviderRefProps, Props>((props, ref: any)
 				};
 			});
 		};
+
+		// The horizontal Week viewport signals a scroll independently of the page.
+		// Recheck the latest real position so a drop immediately after scrolling uses
+		// the newly visible target even if Chromium has not sent another dragover.
+		const weekScroll = dragData.current?.dropType == I.DropType.Record &&
+			origin.current?.getNode?.()?.closest?.('.calendarWeekScroll');
+		if (weekScroll && !e && (lastKnownCoords.current.x || lastKnownCoords.current.y)) {
+			const { x, y } = lastKnownCoords.current;
+			lastValidTarget.current = null;
+			checkNodes({ dataTransfer: { items: [], types: [] } }, x, y);
+		};
+
 	};
 
 	const checkNodes = (e: any, ex: number, ey: number) => {
@@ -868,25 +894,36 @@ const DragProvider = forwardRef<I.DragProviderRefProps, Props>((props, ref: any)
 		setHoverData(null);
 		setPosition(I.BlockPosition.None);
 
-		for (const [ key, value ] of objectData.current) {
-			const { y, height, dropType } = value;
-
+		const dropType = dragData.current?.dropType || String(data.droptype || '');
+		const rootId = dragData.current?.rootId || String(data.rootid || '');
+		const ids = dragData.current?.ids || data.ids || [];
+		const sourceBlock = dropType == I.DropType.Record ? origin.current?.getNode?.()?.closest?.('.block.blockDataview') : null;
+		let firstMatch = null;
+		for (const value of objectData.current.values()) {
+			const { y, height, dropType: targetType } = value;
 			let { x, width } = value;
-			if (dropType == I.DropType.Block) {
+			if (targetType == I.DropType.Record && value.obj.closest('.calendarWeekScroll') && (!width || !value.obj.isConnected)) continue;
+			if (targetType == I.DropType.Block) {
 				x -= OFFSET;
 				width += OFFSET * 2;
 			};
 
 			if ((ex >= x) && (ex <= x + width) && (ey >= y) && (ey <= y + height)) {
-				setHoverData(value);
-				break;
+				// Inline dataviews are wrapped in a block drop target, which geometrically
+				// contains every record. An internal record drag must prefer its nested target.
+				if (sourceBlock && (targetType == I.DropType.Record) &&
+					(value.obj.closest('.block.blockDataview') == sourceBlock)) {
+					firstMatch = value;
+					break;
+				};
+				if (!firstMatch) {
+					firstMatch = value;
+				};
 			};
 		};
+		setHoverData(firstMatch);
 
 		let hd = hoverData.current;
-		const dropType = String(data.droptype) || '';
-		const rootId = String(data.rootid) || '';
-		const ids = data.ids || [];
 
 		let x = 0;
 		let y = 0;

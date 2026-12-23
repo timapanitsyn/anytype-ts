@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useRef, useImperativeHandle, useState } from 'react';
+import React, { forwardRef, useEffect, useRef, useImperativeHandle, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { arrayMove } from '@dnd-kit/sortable';
 
@@ -6,6 +6,13 @@ import raf from 'raf';
 import { StickyScrollbar } from 'Component';
 import Empty from '../empty';
 import Column from './board/column';
+import { BoardScrollSync } from './board/scroll';
+import { cardInstanceId, boardSelectionId, getBoardSelection, changeLinks, insertAtEdge, LinkAction } from './board/drag';
+import { confirmRemoveGroupValue } from './board/remove';
+import { openGroupLinkActionMenu } from './board/groupLinkMenu';
+import { canWrite } from './calendar/week';
+import { isMultiValueBoardFormat, readBoardPreferences } from 'Lib/boardGrouping';
+import { getCardColorOptions, withCardColorKey } from 'Lib/cardColor';
 import * as I from 'Interface';
 
 const PADDING = 46;
@@ -15,9 +22,14 @@ const REVEAL_MOVE = 16;
 
 const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
-	const { rootId, block, getView, getTarget, className, onViewSettings, isInline, isPopup, readonly, objectOrderUpdate, getWrapperWidth, isAllowedObject } = props;
+	const { rootId, block, getView, getTarget, className, onViewSettings, isInline, isPopup, readonly, objectOrderUpdate, getWrapperWidth, isAllowedObject, getSearchIds, getKeys } = props;
 	const view = getView();
+	const preferredColor = readBoardPreferences(rootId, block.id, view.id).colorRelationKey;
+	const colorRelationKey = preferredColor && getCardColorOptions(rootId, block.id, getTarget()?.id).some(it => it.id == preferredColor) ? preferredColor : '';
 	const relation = S.Record.getRelationByKey(view.groupRelationKey);
+	const isMultiValueGroup = isMultiValueBoardFormat(relation?.format);
+	const scrollSync = useMemo(() => isMultiValueGroup ? new BoardScrollSync() : undefined, [ isMultiValueGroup ]);
+	const getCardId = (groupId: string, recordId: string) => isMultiValueGroup ? cardInstanceId(groupId, recordId) : recordId;
 	const cn = [ 'viewContent', className ];
 	const nodeRef = useRef(null);
 	const scrollRef = useRef(null);
@@ -31,30 +43,43 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const isDraggingColumn = useRef(false);
 	const isDraggingCard = useRef(false);
 	const draggedRecord = useRef(null);
+	const draggedCardId = useRef('');
+	const selectedInstances = useRef<{ groupId: string, recordId: string }[]>([]);
+	const pendingObjects = useRef(new Set<string>());
+	const active = useRef(true);
+	const readonlyRef = useRef(readonly);
+	readonlyRef.current = readonly;
 	const lastDragPoint = useRef(null);
 	const revealTarget = useRef<{ id: string, isTop: boolean, point: { pageX: number, pageY: number } }>(null);
 	const revealOnDrag = useRef(false);
 	const emptyHiddenForDrag = useRef<boolean>(null);
 	const scrollFrame = useRef(0);
+	const lastGeometry = useRef('');
 	const ox = useRef(0);
 	const columnRefs = useRef(new Map());
 	const selectedRecordIds = useRef<string[]>([]);
 	const [ dummy, setDummy ] = useState(0);
 
 	useEffect(() => {
-		resize();
+		active.current = true;
+		if (!isMultiValueGroup) resize();
 		rebind();
 
 		return () => {
+			active.current = false;
+			Dataview.releaseBoardGroups(rootId, block.id);
 			unbind();
+			if (scrollFrame.current) raf.cancel(scrollFrame.current);
 			columnRefs.current.clear();
 			cache.current = {};
 		};
 	}, []);
 
 	useEffect(() => {
-		resize();
-		U.Dom.triggerResizeEditor(isPopup);
+		// Group discovery and card metadata can render the board repeatedly. Only
+		// broadcast an editor-wide resize if the horizontal geometry changed.
+		const changed = resize();
+		if (changed || !isMultiValueGroup) U.Dom.triggerResizeEditor(isPopup);
 
 		const selection = S.Common.getRef('selectionProvider');
 		const ids = selection?.get(I.SelectType.Record) || [];
@@ -160,18 +185,17 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		const object = getTarget();
 		const view = getView();
 
-		S.Record.groupsClear(rootId, block.id);
 
 		if (!view.groupRelationKey) {
 			setDummy(dummy + 1);
 		} else {
-			Dataview.loadGroupList(rootId, block.id, view.id, object);
+			Dataview.loadGroupList(rootId, block.id, view.id, object, view, getSearchIds());
 		};
 	};
 
 	const getGroups = (withHidden: boolean) => {
 		const view = getView();
-		return view ? Dataview.getGroups(rootId, block.id, view.id, withHidden) : [];
+		return view ? Dataview.getGroups(rootId, block.id, view.id, withHidden, isMultiValueGroup) : [];
 	};
 
 	// "No value" stays mounted while it has no cards, so its own subscription can tell when it gets some,
@@ -181,7 +205,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	// A board re-render would re-render every card and remount a card name that is being edited
 	const isGroupHiddenEmpty = (groupId: string): boolean => {
 		// Read even while a drag holds the state, so the column keeps observing it
-		const isHidden = Dataview.isGroupHiddenEmpty(rootId, block.id, groupId);
+		const isHidden = Dataview.isGroupHiddenEmpty(rootId, block.id, groupId, isMultiValueGroup);
 
 		if (Dataview.isEmptyGroup(groupId) && (emptyHiddenForDrag.current !== null)) {
 			return emptyHiddenForDrag.current;
@@ -277,7 +301,8 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
 			items.push({ id: `${group.id}-add`, isAdd: true });
 			items.forEach((item: any, i: number) => {
-				const el = U.Dom.select(`#record-${U.Common.esc(item.id)}`, node);
+				const id = item.isAdd ? item.id : getCardId(group.id, item.id);
+				const el = U.Dom.select(`#record-${U.Common.esc(id)}`, node);
 
 				// Skip targets that are not drawn yet: their empty rect sits at the origin
 				if (!el || !el.offsetWidth) {
@@ -285,8 +310,9 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 				};
 
 				const rect = el.getBoundingClientRect();
-				cache.current[item.id] = {
-					id: item.id,
+				cache.current[id] = {
+					id,
+					recordId: item.id,
 					groupId: group.id,
 					x: rect.left + window.scrollX,
 					y: rect.top + window.scrollY,
@@ -500,14 +526,13 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
 			// A drop next to a hidden column can leave the drawn columns as they were: keep the saved order then
 			if (getDrawnIds(list) != getDrawnIds(groups)) {
-				S.Record.groupsSet(rootId, block.id, groups);
+				S.Record.groupsSet(rootId, Dataview.getBoardGroupStoreId(block.id, isMultiValueGroup), groups);
 
 				groups.forEach((it: any, i: number) => {
 					update.push({ ...it, groupId: it.id, index: i });
 				});
 
-				Dataview.groupUpdate(rootId, block.id, view.id, update);
-				C.BlockDataviewGroupOrderUpdate(rootId, block.id, { viewId: view.id, groups: update });
+				Dataview.saveGroupOrder(rootId, block.id, view.id, update);
 			};
 		};
 
@@ -526,7 +551,17 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		};
 		
 		const selection = S.Common.getRef('selectionProvider');
-		const selectedIds = selection?.get(I.SelectType.Record) || [];
+		const instance = boardSelectionId(block.id, groupId, record.id);
+		const instances: string[] = selection?.getRecordInstances?.() || [];
+		const selected = instances.includes(instance) ? instances.map(getBoardSelection).filter(it => it?.blockId == block.id) : [];
+		const selectedIds = isInline ? selected.map(it => it.recordId) : (selection?.get(I.SelectType.Record) || []);
+		if (isMultiValueGroup) {
+			// If two representations of one object were selected, the dragged representation takes priority.
+			const unique = new Map<string, ReturnType<typeof getBoardSelection>>(selected.map(it => [ it.recordId, it ]));
+			unique.set(record.id, { blockId: block.id, groupId, recordId: record.id });
+			selectedInstances.current = Array.from(unique.values());
+		};
+		draggedCardId.current = getCardId(groupId, record.id);
 
 		// Store selected record IDs before they get cleared in onDragStartCommon
 		// Include the dragged record if it's not already in the selection
@@ -559,7 +594,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	// Draws "No value" for a card drag, then measures the targets again. Drawing it moves the columns under a pointer
 	// that may not have moved: a target the move put under the pointer isn't taken until it moves on, see onDragMoveCard
 	const revealEmptyForDrag = (point: any, record: any) => {
-		const size = cache.current[record.id];
+		const size = cache.current[draggedCardId.current];
 		const rects = cache.current;
 
 		emptyHiddenForDrag.current = false;
@@ -572,8 +607,8 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 			return;
 		};
 
-		const before = getCardTarget(rects, point, record.id, size);
-		const after = getCardTarget(cache.current, point, record.id, size);
+		const before = getCardTarget(rects, point, draggedCardId.current, size);
+		const after = getCardTarget(cache.current, point, draggedCardId.current, size);
 
 		if (after && (after.id != before?.id)) {
 			revealTarget.current = { id: after.id, isTop: isCardTargetTop(after, point), point: { pageX: point.pageX, pageY: point.pageY } };
@@ -604,7 +639,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const onDragMoveCard = (e: any, record: any) => {
 		const node = nodeRef.current;
 
-		if (!cache.current[record.id]) {
+		if (!cache.current[draggedCardId.current]) {
 			return;
 		};
 
@@ -624,12 +659,12 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 			revealEmptyForDrag(e, record);
 		};
 
-		const current = cache.current[record.id];
+		const current = cache.current[draggedCardId.current];
 		if (!current) {
 			return;
 		};
 
-		const target = getCardTarget(cache.current, e, record.id, current);
+		const target = getCardTarget(cache.current, e, draggedCardId.current, current);
 
 		if (target) {
 			isTop = isCardTargetTop(target, e);
@@ -677,7 +712,11 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	};
 
 	const onDragEndCard = (e: any, record: any) => {
-		const current = cache.current[record.id];
+		const current = cache.current[draggedCardId.current];
+		const target = cache.current[hoverId.current];
+		const before = target && newIndex.current == target.index;
+		const orderedIds = selectedInstances.current;
+		selectedInstances.current = [];
 
 		// Hide "No value" again if it has no cards after the drop. The drop below runs first:
 		// the re-render comes after this handler, so a card dropped into "No value" keeps it drawn
@@ -707,10 +746,16 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 			return;
 		};
 
+		if (isMultiValueGroup) {
+			selectedRecordIds.current = [];
+			onMultiValueDrop(current, target, before, orderedIds);
+			return;
+		};
+
 		const view = getView();
-		const oldSubId = S.Record.getGroupSubId(rootId, block.id, current.groupId);
-		const newSubId = S.Record.getGroupSubId(rootId, block.id, newGroupId.current);
-		const newGroup = S.Record.getGroup(rootId, block.id, newGroupId.current);
+		const oldSubId = Dataview.getBoardSubId(rootId, block.id, current.groupId, isMultiValueGroup);
+		const newSubId = Dataview.getBoardSubId(rootId, block.id, newGroupId.current, isMultiValueGroup);
+		const newGroup = Dataview.getBoardGroup(rootId, block.id, newGroupId.current, isMultiValueGroup);
 		const change = current.groupId != newGroupId.current;
 
 		let records: any[] = [];
@@ -722,7 +767,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		selectedRecordIds.current.forEach(id => {
 			// Find which group this record belongs to by checking each group
 			for (const groupId of allGroupIds) {
-				const groupSubId = S.Record.getGroupSubId(rootId, block.id, groupId);
+				const groupSubId = Dataview.getBoardSubId(rootId, block.id, groupId, isMultiValueGroup);
 				const groupRecordIds = S.Record.getRecordIds(groupSubId, '');
 				if (groupRecordIds.includes(id)) {
 					if (!recordsBySourceGroup.has(groupId)) {
@@ -758,7 +803,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 					return;
 				};
 
-				const sourceSubId = S.Record.getGroupSubId(rootId, block.id, sourceGroupId);
+				const sourceSubId = Dataview.getBoardSubId(rootId, block.id, sourceGroupId, isMultiValueGroup);
 
 				ids.forEach((id, idx) => {
 					const relations = view.relations;
@@ -814,6 +859,136 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		selectedRecordIds.current = [];
 	};
 
+	const notify = (key: string) => Preview.toastShow({ text: translate(key) });
+
+	const getLink = (groupId: string): string => {
+		const group = Dataview.getBoardGroup(rootId, block.id, groupId, isMultiValueGroup);
+		return Relation.getArrayValue(group?.value)[0] || '';
+	};
+
+	const getLinkRecord = (groupId: string, recordId: string) => {
+		return S.Detail.get(getSubId(groupId), recordId, getKeys(getView().id));
+	};
+
+	const canOrder = (groupId: string) => {
+		return !!columnRefs.current.get(groupId)?.isComplete();
+	};
+
+	const commitLinks = (recordId: string, key: string, values: string[], callback?: (success: boolean) => void) => {
+		pendingObjects.current.add(recordId);
+		C.ObjectListSetDetails([ recordId ], [ { key, value: values } ], message => {
+			pendingObjects.current.delete(recordId);
+			if (message.error.code) {
+				notify('blockDataviewBoardDropFailed');
+			};
+			callback?.(!message.error.code);
+		});
+	};
+
+	const onRemoveCard = (groupId: string, record: any, element: HTMLElement) => {
+		const view = getView();
+		const key = view.groupRelationKey;
+		const relation = S.Record.getRelationByKey(key);
+		const value = getLink(groupId);
+		if (!relation || !value) return;
+		const linked = relation.format == I.RelationType.Object ?
+			Dataview.getBoardGroupObject(rootId, block.id, groupId, getSubId(groupId)) : S.Record.getOption(value);
+		const valueName = linked && !linked._empty_ ? (relation.format == I.RelationType.Object ? U.Object.name(linked) : linked.name) : '';
+		const readValues = () => {
+			const live = getView();
+			const liveRelation = S.Record.getRelationByKey(key);
+			if (!active.current || live?.id != view.id || live.groupRelationKey != key || !isMultiValueBoardFormat(liveRelation?.format) ||
+				pendingObjects.current.has(record.id)) return null;
+			const current = getLinkRecord(groupId, record.id);
+			return canWrite(readonlyRef.current, liveRelation, current) ? Relation.getArrayValue(current[key]) : null;
+		};
+		confirmRemoveGroupValue(value, valueName, relation.name || key, readValues, next => commitLinks(record.id, key, next), element);
+	};
+
+	const onMultiValueDrop = (current: any, target: any, before: boolean, selected: { groupId: string, recordId: string }[]) => {
+		if (!target || readonly) return;
+		const view = getView();
+		const key = view.groupRelationKey;
+		const relation = S.Record.getRelationByKey(key);
+		if (!isMultiValueBoardFormat(relation?.format)) return;
+		const targetGroupId = target.groupId;
+		const targetLink = getLink(targetGroupId);
+		const anchor = target.isAdd ? '' : target.recordId;
+		const sorted = Dataview.getFilteredSorts(view.sorts).length > 0;
+		const changing = current.groupId != targetGroupId;
+		const instances = changing ? selected : selected.filter(it => it.recordId == current.recordId);
+		if (!instances.length || (!changing && sorted)) return;
+
+		const snapshots = instances.map(it => ({ ...it, source: getLink(it.groupId), values: Relation.getArrayValue(getLinkRecord(it.groupId, it.recordId)[key]).slice() }));
+		const valid = (action: LinkAction) => {
+			const liveRelation = S.Record.getRelationByKey(key);
+			if (!isMultiValueBoardFormat(liveRelation?.format) || liveRelation.format != relation.format) return false;
+			if (changing && targetLink && liveRelation.format == I.RelationType.MultiSelect) {
+				const option = S.Record.getOption(targetLink);
+				if (!option || option.isArchived || option.isDeleted) return false;
+			};
+			return snapshots.every(it => {
+				const record = getLinkRecord(it.groupId, it.recordId);
+				return !pendingObjects.current.has(it.recordId) && canWrite(readonlyRef.current, liveRelation, record) &&
+					changeLinks(it.values, it.source, targetLink, action, liveRelation.maxCount) !== null;
+			});
+		};
+
+		const commit = (action: LinkAction) => {
+			const live = getView();
+			if (!active.current || live.id != view.id || live.groupRelationKey != key || !valid(action) || !getGroups(false).some(it => it.id == targetGroupId)) {
+				notify('blockDataviewBoardDropConflict');
+				return;
+			};
+			const changed = snapshots.some(it => {
+				const values = Relation.getArrayValue(getLinkRecord(it.groupId, it.recordId)[key]);
+				return values.length != it.values.length || values.some(value => !it.values.includes(value));
+			});
+			if (changed) {
+				notify('blockDataviewBoardDropConflict');
+				return;
+			};
+			const ids = snapshots.map(it => it.recordId);
+			const sortedNow = Dataview.getFilteredSorts(live.sorts).length > 0;
+			const order = sortedNow ? null : insertAtEdge(columnRefs.current.get(targetGroupId)?.getItems().map(it => it.id) || [], ids, anchor, before);
+			if (!sortedNow && (!order || !canOrder(targetGroupId) || snapshots.some(it => !canOrder(it.groupId)))) {
+				notify('blockDataviewBoardDropIncomplete');
+				return;
+			};
+			const saveOrder = (successes: string[]) => {
+				if (order && successes.length == ids.length && active.current && getView().id == view.id) {
+					objectOrderUpdate([ { viewId: view.id, groupId: targetGroupId, objectIds: order } ], order);
+				};
+			};
+			if (!changing) {
+				saveOrder(ids);
+				return;
+			};
+			let remaining = snapshots.length;
+			const successes: string[] = [];
+			snapshots.forEach(it => {
+				const next = changeLinks(it.values, it.source, targetLink, action, S.Record.getRelationByKey(key).maxCount);
+				const done = (success: boolean) => {
+					if (success) successes.push(it.recordId);
+					if (!--remaining) saveOrder(successes);
+				};
+				if (next.length == it.values.length && next.every(value => it.values.includes(value))) {
+					done(true);
+				} else {
+					commitLinks(it.recordId, key, next, done);
+				};
+			});
+		};
+
+		if (!changing || relation.maxCount == 1 || !targetLink || snapshots.every(it => !it.source)) {
+			commit('move');
+			return;
+		};
+		const el = U.Dom.select(`#record-${U.Common.esc(target.id)}`, nodeRef.current);
+		if (!el) return;
+		openGroupLinkActionMenu(el, before, valid, commit);
+	};
+
 	const onScrollView = () => {
 		const node = nodeRef.current;
 
@@ -841,7 +1016,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	};
 
 	const getSubId = (id: string): string => {
-		return S.Record.getGroupSubId(rootId, block.id, id);
+		return Dataview.getBoardSubId(rootId, block.id, id, isMultiValueGroup);
 	};
 
 	const resize = () => {
@@ -849,11 +1024,26 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		const node = nodeRef.current;
 		const scroll = scrollRef.current;
 		const viewEl = U.Dom.select('.viewContent', node);
+		if (!scroll || !viewEl) {
+			lastGeometry.current = '';
+			return false;
+		};
 		const container = U.Dom.getPageContainer(isPopup);
 		const cw = container?.clientWidth ?? 0;
 		const size = J.Size.dataview.board;
 		const groups = getVisibleGroups();
-		const width = groups.length * (size.card + size.margin) - size.margin;
+		const groupWidth = groups.length * (size.card + size.margin) - size.margin;
+		const width = isMultiValueGroup ? Math.max(0, groupWidth) : groupWidth;
+		const inlineLayout = isInline && parent && (parent.isPage() || parent.isLayoutDiv());
+		const wrapper = inlineLayout ? U.Dom.select('#editorWrapper', container) : null;
+		const ww = inlineLayout ? (getWrapperWidth ? getWrapperWidth() : U.Dom.contentWidth(wrapper)) : 0;
+		if (isMultiValueGroup) {
+			const geometry = JSON.stringify([ isInline, !!inlineLayout, cw, ww, width ]);
+			if (lastGeometry.current === geometry) return false;
+			lastGeometry.current = geometry;
+		} else {
+			lastGeometry.current = '';
+		};
 
 		if (!isInline) {
 			const mw = cw - PADDING * 2;
@@ -876,9 +1066,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 				trackWidth: vw,
 			});
 		} else
-		if (parent && (parent.isPage() || parent.isLayoutDiv())) {
-			const wrapper = U.Dom.select('#editorWrapper', container);
-			const ww = getWrapperWidth ? getWrapperWidth() : U.Dom.contentWidth(wrapper);
+		if (inlineLayout) {
 			const margin = Math.max(0, (cw - ww) / 2);
 			const vw = width + margin + 2;
 
@@ -889,16 +1077,21 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 				U.Dom.css(viewEl, { width: `${vw}px` });
 			};
 
+			// Use the browser's actual overflow. The main viewport has page-side
+			// padding that the inline sticky viewport does not have.
+			const overflow = isMultiValueGroup ? Math.max(0, scroll.scrollWidth - scroll.clientWidth) : vw + margin - cw;
 			stickyScrollRef.current?.resize({
 				width: ww,
 				left: 0,
 				paddingLeft: 0,
-				display: (vw + margin) <= cw ? 'none' : '',
-				trackWidth: vw,
+				display: overflow > 0 ? '' : 'none',
+				trackWidth: isMultiValueGroup ? ww + overflow : vw,
 			});
 		} else {
 			stickyScrollRef.current?.resize({ display: 'none' });
 		};
+		if (isMultiValueGroup) onScrollHorizontal();
+		return true;
 	};
 
 	if (!relation) {
@@ -936,10 +1129,13 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 									ref={ref => columnRefs.current.set(group.id, ref)}
 									{...props}
 									{...group}
+									colorRelationKey={colorRelationKey}
+									getKeys={id => withCardColorKey(getKeys(id), colorRelationKey)}
 									isHiddenEmpty={() => isGroupHiddenEmpty(group.id)}
 									onHiddenChange={onColumnHiddenChange}
 									onDragStartColumn={onDragStartColumn}
 									onDragStartCard={onDragStartCard}
+									onRemoveCard={onRemoveCard}
 									getSubId={() => getSubId(group.id)}
 								/>
 							))}
@@ -947,7 +1143,7 @@ const ViewBoard = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 					</div>
 				</div>
 			</div>
-			<StickyScrollbar ref={stickyScrollRef} />
+			<StickyScrollbar ref={stickyScrollRef} scrollSync={scrollSync} />
 		</div>
 	);	
 

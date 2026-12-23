@@ -102,8 +102,9 @@ const DragLayer = forwardRef((_, ref: any) => {
 				};
 
 				// Weekly calendar records can appear in several group lanes. The sender supplies the precise appearance.
-				const findRecord = (id: string) => componentNode.matches?.('.record') && componentNode.dataset?.id == id ? componentNode :
-					(containerEl ? U.Dom.select(`#record-${U.Common.esc(id)}`, containerEl) : null);
+				const findRecord = (id: string) => component.getRecordNode ? component.getRecordNode(id) :
+					componentNode.matches?.('.record') && componentNode.dataset?.id == id ? componentNode :
+						(containerEl ? U.Dom.select(`#record-${U.Common.esc(id)}`, containerEl) : null);
 				const first = findRecord(ids[0]);
 				const viewContentEl = first?.closest('.viewContent');
 				const cn = viewContentEl?.getAttribute('class') ?? '';

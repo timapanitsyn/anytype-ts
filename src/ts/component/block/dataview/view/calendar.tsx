@@ -1,9 +1,10 @@
-import React, { forwardRef, useRef, useState, useEffect, useLayoutEffect, useImperativeHandle, useMemo } from 'react';
+import React, { forwardRef, useRef, useState, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useCallback } from 'react';
 import { Select, Icon } from 'Component';
 import Item from './calendar/item';
 import GroupedWeek from './calendar/grouped';
+import { NO_DATE_DAY } from './calendar/week';
 import * as I from 'Interface';
-import { getCalendarPreferenceKey, useCalendarPreferences, getCalendarWeekRelationOptions, getCalendarWeek, shiftCalendarWeek, selectCalendarMonth, formatCalendarWeekRange } from 'Lib/calendarWeek';
+import { getCalendarPreferenceKey, useCalendarPreferences, writeCalendarPreferences, getCalendarWeekRelationOptions, getCalendarWeek, getVisibleCalendarWeek, shiftCalendarWeek, selectCalendarMonth, formatCalendarWeekRange } from 'Lib/calendarWeek';
 
 const PADDING = 16;
 let weekInstanceSequence = 0;
@@ -12,14 +13,22 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
 	const { rootId, block, isCollection, className, isInline, isPopup, getView, getTypeId, getTemplateId, getTarget } = props;
 	const view = getView();
-	const preferences = useCalendarPreferences(getCalendarPreferenceKey(rootId, block.id, view.id));
+	const preferenceKey = getCalendarPreferenceKey(rootId, block.id, view.id);
+	const preferences = useCalendarPreferences(preferenceKey);
 	const week = preferences.period == 'week';
+	const weekendsCollapsed = week && !preferences.showWeekends;
 	const dateRelation = week ? S.Record.getRelationByKey(view.groupRelationKey) : null;
+	const showNoDate = !!(week && preferences.showNoDate && dateRelation && !dateRelation.isReadonlyValue);
+	const noDateCollapsed = showNoDate && preferences.noDateCollapsed;
 	const groupRelationKey = week && preferences.groupRelationKey && getCalendarWeekRelationOptions(rootId, block.id, false).some(it => it.id == preferences.groupRelationKey) ? preferences.groupRelationKey : '';
 	const colorRelationKey = week && preferences.colorRelationKey && getCalendarWeekRelationOptions(rootId, block.id, true).some(it => it.id == preferences.colorRelationKey) ? preferences.colorRelationKey : '';
 	const [ value, setValue ] = useState(U.Date.now());
+	const [ noDateCount, setNoDateCount ] = useState<{ scope: string; count: number }>(null);
 	const nodeRef = useRef(null);
 	const tableRef = useRef<HTMLDivElement>(null);
+	const viewportRef = useRef<HTMLDivElement>(null);
+	const weekendToggleRef = useRef<HTMLButtonElement>(null);
+	const weekendTogglePending = useRef(false);
 	const yearRef = useRef(null);
 	const monthRef = useRef(null);
 	const daysRef = useRef({});
@@ -27,8 +36,16 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const scrollRef = useRef(false);
 	const cn = [ 'viewContent', className ];
 	const data = week ? getCalendarWeek(value) : U.Date.getCalendarMonth(value);
-	const weekInstanceId = useMemo(() => String(++weekInstanceSequence), [ rootId, block.id, view.id, view.groupRelationKey, week, groupRelationKey, week ? data[0]?.ts : 0 ]);
-	const days = U.Date.getWeekDays();
+	const visibleDates = week ? getVisibleCalendarWeek(data, preferences.showWeekends) : data;
+	const noDate = { ...NO_DATE_DAY, wd: 0, ts: 0, isToday: false, isWeekend: false };
+	const displayDates = showNoDate ? [ noDate, ...visibleDates ] : visibleDates;
+	const weekInstanceId = useMemo(() => String(++weekInstanceSequence), [ rootId, block.id, view.id, view.groupRelationKey, week, groupRelationKey, week ? data[0]?.ts : 0, week && preferences.showWeekends, showNoDate ]);
+	const days = U.Date.getWeekDays().filter(day => !week || preferences.showWeekends || day.id < 6);
+	const weekColumns = week ? ({
+		'--calendar-week-columns': visibleDates.length,
+	} as React.CSSProperties) : undefined;
+	const onNoDateCount = useCallback((count: number) => setNoDateCount({ scope: weekInstanceId, count }), [ weekInstanceId ]);
+	const noDateToggleLabel = translate(noDateCollapsed ? 'blockDataviewCalendarExpandNoDate' : 'blockDataviewCalendarCollapseNoDate');
 	const months = U.Date.getMonths();
 	const years = useMemo(() => U.Date.getYears(0, 3000), []);
 
@@ -36,6 +53,9 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 
 	if (week) {
 		cn.push('calendarWeek');
+		if (showNoDate) cn.push('calendarWeekHasNoDate');
+		if (noDateCollapsed) cn.push('calendarWeekNoDateCollapsed');
+		if (weekendsCollapsed) cn.push('calendarWeekWeekendsCollapsed');
 	};
 	if (groupRelationKey) {
 		cn.push('calendarWeekGrouped');
@@ -51,6 +71,33 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 			daysRef.current[key]?.load();
 		};
 	};
+
+	const onToggleWeekends = (e: React.MouseEvent) => {
+		e.stopPropagation();
+		weekendTogglePending.current = true;
+		writeCalendarPreferences(preferenceKey, { showWeekends: weekendsCollapsed });
+	};
+
+	useLayoutEffect(() => {
+		if (!week || !weekendTogglePending.current) return;
+		weekendTogglePending.current = false;
+		const viewport = viewportRef.current;
+		if (viewport && !weekendsCollapsed) {
+			// Restoring the weekend places Saturday (and Sunday for Monday-first
+			// calendars) in the newly expanded visible part of the scroll viewport.
+			viewport.scrollLeft = viewport.scrollWidth - viewport.clientWidth;
+		};
+		weekendToggleRef.current?.focus({ preventScroll: true });
+	}, [ week, weekendsCollapsed ]);
+
+	const weekendToggleLabel = translate(weekendsCollapsed ? 'blockDataviewCalendarShowWeekends' : 'blockDataviewCalendarHideWeekends');
+	const WeekendToggle = (
+		<button type="button" ref={weekendToggleRef} className="weekendToggle" aria-expanded={!weekendsCollapsed}
+			aria-label={weekendToggleLabel} title={weekendToggleLabel}
+			onMouseDown={e => e.stopPropagation()} onClick={onToggleWeekends}>
+			<Icon name="arrow/doubleChevron" size={24} />
+		</button>
+	);
 
 	const onArrow = (dir: number) => {
 		if (week) {
@@ -212,6 +259,7 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		if (!week && m != item.m) classes.push('other');
 		if (item.isToday) classes.push('active');
 		if (item.isWeekend) classes.push('weekend');
+		if (week && !item.wd) classes.push('noDate');
 		if (index < 7) classes.push('first');
 		return classes.join(' ');
 	};
@@ -266,21 +314,45 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 				</div>
 			</div>
 
-			<div className="wrap">
-				<div className={cn.join(' ')}>
+			<div ref={viewportRef} className={week ? 'wrap calendarWeekScroll' : 'wrap'}
+				onScroll={week ? () => S.Common.getRef('dragProvider')?.onScroll() : undefined}>
+				<div className={cn.join(' ')} style={weekColumns}>
 					<div ref={tableRef} className="table">
 						<div className="head">
-							{days.map((item, i) => (
-								<div key={i} className={`item c${i}`}>
-									{item.name.substring(0, 2)}
+							{showNoDate && (
+								<div className="item noDate">
+									<span className="noDateLabel">
+										{translate('blockDataviewCalendarNoDate')}
+										{noDateCollapsed && noDateCount?.scope == weekInstanceId ? ` (${noDateCount.count})` : ''}
+									</span>
+									<button type="button" className="noDateToggle" aria-expanded={!noDateCollapsed}
+										aria-label={noDateToggleLabel} title={noDateToggleLabel}
+										onMouseDown={e => e.stopPropagation()}
+										onClick={e => {
+											e.stopPropagation();
+											writeCalendarPreferences(preferenceKey, { noDateCollapsed: !noDateCollapsed });
+										}}>
+										<Icon name="arrow/doubleChevron" size={24} />
+									</button>
 								</div>
-							))}
+							)}
+							{days.map((item, i) => {
+								const saturday = week && item.id == 6;
+								return (
+									<div key={item.id} className={`item c${i}${saturday ? ' weekendHeading' : ''}`}>
+										{saturday && WeekendToggle}
+										{item.name.substring(0, 2)}
+									</div>
+								);
+							})}
+							{weekendsCollapsed && <div className="item weekendRail">{WeekendToggle}</div>}
 						</div>
 
 						{groupRelationKey ? (
 							<>
 								<div className="weekDateHead">
-									{data.map((item, i) => (
+									{showNoDate && <div className="day noDate" />}
+									{visibleDates.map((item, i) => (
 											<div key={item.ts} className={`day ${getDayClassName(item, i)}`}>
 												<div className="head">
 													<div className="number" onClick={() => U.Object.openDateByTimestamp(view.groupRelationKey, U.Date.timestamp(item.y, item.m, item.d, 12), 'config')}>
@@ -290,10 +362,10 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 											</div>
 										))}
 								</div>
-								<GroupedWeek key={[ view.id, view.groupRelationKey, groupRelationKey, data[0].ts ].join('-')} ref={groupedRef} {...props} dates={data} weekInstanceId={weekInstanceId} groupRelationKey={groupRelationKey} colorRelationKey={colorRelationKey} onCreate={onCreate} />
+								<GroupedWeek key={[ view.id, view.groupRelationKey, groupRelationKey, data[0].ts ].join('-')} ref={groupedRef} {...props} dates={data} visibleDates={visibleDates} showNoDate={showNoDate} noDateCollapsed={noDateCollapsed} onNoDateCount={onNoDateCount} weekInstanceId={weekInstanceId} groupRelationKey={groupRelationKey} colorRelationKey={colorRelationKey} onCreate={onCreate} />
 							</>
 						) : <div className="body">
-							{data.map((item, i) => {
+							{displayDates.map((item, i) => {
 								const current = [ item.d, item.m, item.y ].join('-');
 
 								return (
@@ -307,6 +379,8 @@ const ViewCalendar = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 										{...item} 
 										week={week}
 										weekInstanceId={weekInstanceId}
+										noDateCollapsed={noDateCollapsed}
+										onNoDateCount={onNoDateCount}
 										colorRelationKey={colorRelationKey}
 										className={getDayClassName(item, i)}
 										onCreate={onCreate}

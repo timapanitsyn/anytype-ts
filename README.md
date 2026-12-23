@@ -19,6 +19,18 @@ Discussions shown in Storybook with sample data.
 | ![Discussions Inbox](docs/discussions/inbox.png) | ![Discussions Inbox filter](docs/discussions/inbox-filter.png) |
 
 
+## Calendar Week (concept)
+
+These screenshots show a **concept** with sample tasks. Calendar Week is still in development and is not included in the Discussions 2.1.0 download above.
+
+| Weekly calendar · concept | Grouped by assignee, colored by status · concept |
+| --- | --- |
+| ![Calendar Week concept](docs/features/calendar-week-preview/week.png) | ![Grouped Calendar Week concept](docs/features/calendar-week-preview/week-grouped-color-status.png) |
+
+## Fork maintenance
+
+See the [public release notes](https://github.com/timapanitsyn/anytype-ts/releases) for changes and verification.
+
 ## Data safety
 
 This fork is provided as is. Use it at your own risk and back up your data before testing. To the extent permitted by applicable law, the fork maintainer accepts no liability for data loss or corruption resulting from its use.

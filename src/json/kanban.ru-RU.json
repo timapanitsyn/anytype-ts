@@ -1,0 +1,11 @@
+{
+	"blockDataviewCalendarRemoveFromRow": "Убрать из строки",
+	"blockDataviewBoardMoveHere": "Перенести",
+	"blockDataviewBoardAddHere": "Добавить",
+	"blockDataviewBoardRemoveFromColumn": "Убрать из колонки",
+	"blockDataviewRemoveGroupValueAction": "Убрать «%s»",
+	"blockDataviewRemoveGroupValueConflict": "Карточка изменилась или недоступна для редактирования. Попробуйте ещё раз.",
+	"blockDataviewBoardDropConflict": "Карточка изменилась во время переноса. Попробуйте ещё раз.",
+	"blockDataviewBoardDropIncomplete": "Загрузите всю колонку, чтобы изменить порядок карточек.",
+	"blockDataviewBoardDropFailed": "Не удалось сохранить изменение."
+}

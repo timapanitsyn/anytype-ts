@@ -21,6 +21,8 @@ import ViewTimeline from './dataview/view/timeline';
 import * as I from 'Interface';
 import Storage from 'Lib/storage';
 import { focus } from 'Lib/focus';
+import { getEffectiveBoardView, isMultiValueBoardFormat } from 'Lib/boardGrouping';
+import { cardInstanceId, getContextRecordInstances, getSelectionObjectId } from './dataview/view/board/drag';
 
 interface Props extends I.BlockComponent {
 	isInline?: boolean;
@@ -41,9 +43,11 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 	const timeoutFilter = useRef(0);
 	const timeoutDrag = useRef(0);
 	const editingRecordId = useRef('');
+	const editingGroupId = useRef<string>();
 	const filterRef = useRef('');
 	const viewIdRef = useRef('');
 	const viewTypeRef = useRef<I.ViewType | null>(null);
+	const groupRelationRef = useRef('');
 	const menuContext = useRef(null);
 	const cellRefs = useRef<Map<string, any>>(new Map());
 	const recordRefs = useRef<Map<string, any>>(new Map());
@@ -120,6 +124,9 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		const { routeParam } = S.Common;
 		const view = getView();
 		const viewTypeChanged = view && (view.type !== viewTypeRef.current);
+		const groupRelation = getBoardView()?.groupRelationKey || '';
+		const groupChanged = view?.type == I.ViewType.Board && groupRelationRef.current != groupRelation;
+		groupRelationRef.current = groupRelation;
 
 		if (view) {
 			viewTypeRef.current = view.type;
@@ -132,7 +139,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 			S.Common.routeParam = {};
 		};
 
-		if (viewId && ((viewId != viewIdRef.current) || viewTypeChanged)) {
+		if (viewId && ((viewId != viewIdRef.current) || viewTypeChanged || groupChanged)) {
 			loadData(viewId, 0, true);
 		};
 
@@ -306,7 +313,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 	};
 
 	const getKeys = (id: string): string[] => {
-		const view = getView(id);
+		const view = getBoardView(id);
 
 		let keys = J.Relation.default.concat(J.Relation.cover);
 		if (view) {
@@ -357,7 +364,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 	const getSubId = (groupId?: string): string => {
 		let ret = '';
 		if (groupId) {
-			ret = S.Record.getGroupSubId(rootId, block.id, groupId);
+			ret = Dataview.getBoardSubId(rootId, block.id, groupId, isMultiValueBoard());
 		} else {
 			ret = S.Record.getSubId(rootId, block.id);
 		};
@@ -398,6 +405,12 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		return Dataview.getView(rootId, block.id, viewId);
 	};
 
+	const getBoardView = (viewId?: string): I.View => getEffectiveBoardView(rootId, block.id, getView(viewId), getObjectId());
+	const isMultiValueBoard = () => {
+		const view = getBoardView();
+		return view?.type == I.ViewType.Board && isMultiValueBoardFormat(S.Record.getRelationByKey(view.groupRelationKey)?.format);
+	};
+
 	const getSources = (): string[] => {
 		if (isCollection) {
 			return [];
@@ -419,7 +432,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 	};
 
 	const getDetails = (groupId?: string): any => {
-		return Dataview.getDetails(rootId, block.id, getObjectId(), getView()?.id, groupId);
+		return Dataview.getDetails(rootId, block.id, getObjectId(), getView()?.id, groupId, getBoardView());
 	};
 
 	const getMenuParam = (e: any, dir: number): any => {
@@ -563,7 +576,8 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 				// applyObjectOrder sorts the unknown id to the top of the column
 				// until the RPC round-trip completes (JS-9747, JS-9764)
 				if (isViewBoard) {
-					const order = block.content.objectOrder.find(it => (it.viewId == view.id) && (it.groupId == groupId));
+					const localOrder = Dataview.getBoardObjectOrder(rootId, block.id, view.id, groupId);
+					const order = localOrder !== undefined ? { objectIds: localOrder } : block.content.objectOrder.find(it => (it.viewId == view.id) && (it.groupId == groupId));
 					const objectIds = [ ...(order?.objectIds || []) ];
 
 					if (order && !objectIds.includes(message.objectId)) {
@@ -573,7 +587,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 							dir > 0 ? objectIds.push(message.objectId) : objectIds.unshift(message.objectId);
 						};
 
-						set(order, { objectIds });
+						if (localOrder === undefined) set(order, { objectIds });
 						objectOrderUpdate([ { viewId: view.id, groupId, objectIds } ], records);
 					};
 				};
@@ -605,7 +619,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 					S.Record.positionLockSet(subId, '', object.id);
 				};
 
-				window.setTimeout(() => setRecordEditingOn(e, object.id), 15);
+				window.setTimeout(() => setRecordEditingOn(e, object.id, undefined, isViewBoard && Dataview.getBoardObjectOrder(rootId, block.id, view.id, groupId) !== undefined ? groupId : undefined), 15);
 			};
 
 			analytics.createObject(object.type, object.layout, analyticsRoute, message.middleTime);
@@ -818,7 +832,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		return true;
 	};
 
-	const onCellClick = (e: any, relationKey: string, recordId: string, record?: any) => {
+	const onCellClick = (e: any, relationKey: string, recordId: string, record?: any, groupId?: string) => {
 		if (U.Common.checkAuxButton(e)) {
 			return;
 		};
@@ -829,10 +843,10 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 		const selection = S.Common.getRef('selectionProvider');
 		const relation = S.Record.getRelationByKey(relationKey);
-		const id = Relation.cellId(getIdPrefix(), relationKey, record.id);
+		const id = Relation.cellId(groupId ? `${getIdPrefix()}:${groupId}` : getIdPrefix(), relationKey, record.id);
 		const ref = cellRefs.current.get(id);
 		const view = getView();
-		const isRecordEditing = (editingRecordId.current == recordId);
+		const isRecordEditing = (editingRecordId.current == recordId && editingGroupId.current == groupId);
 		const isName = relationKey == 'name';
 
 		if (!relation || !ref || !record) {
@@ -886,7 +900,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 	};
 
-	const onContext = (e: any, id: string, subId?: string): void => {
+	const onContext = (e: any, id: string, subId?: string, instanceId?: string): void => {
 		e.preventDefault();
 		e.stopPropagation();
 
@@ -905,7 +919,12 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 		
 		let objectIds = selection?.get(I.SelectType.Record) || [];
-		if (!objectIds.length || !objectIds.includes(id)) {
+		if (instanceId) {
+			const instances = getContextRecordInstances(instanceId, selection?.getRecordInstances() || [], S.Record.getRecordIds(subId, ''));
+			if (!instances.length) return;
+			objectIds = U.Common.arrayUnique(instances.map(getSelectionObjectId));
+			selection?.setRecordInstances(instances);
+		} else if (!objectIds.length || !objectIds.includes(id)) {
 			objectIds = [ id ];
 			selection?.set(I.SelectType.Record, objectIds);
 		};
@@ -913,7 +932,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		S.Menu.open('objectContext', {
 			classNameWrap: 'fromBlock',
 			rect: { width: 0, height: 0, x: x + 4, y: y },
-			onClose: () => selection.clear(),
+			onClose: () => selection?.clear(),
 			data: {
 				blockId: block.id,
 				targetId: getObjectId(),
@@ -1433,6 +1452,10 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 	const objectOrderUpdate = (orders: any[], records: any[], callBack?: (message0: any) => void) => {
 		const view = getView();
 
+		if (Dataview.saveBoardObjectOrder(rootId, block.id, view.id, orders)) {
+			callBack?.({ error: { code: 0 } });
+			return;
+		};
 		C.BlockDataviewObjectOrderUpdate(rootId, block.id, orders, (message) => {
 			if (message.error.code) {
 				return;
@@ -1463,7 +1486,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 			return [];
 		};
 
-		return Dataview.applyObjectOrder(rootId, block.id, view.id, groupId, records);
+		return Dataview.applyObjectOrder(rootId, block.id, view.id, groupId, records, isMultiValueBoard());
 	};
 
 	const onSelectToggle = (e: MouseEvent, id: string) => {
@@ -1540,30 +1563,35 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		selectRef.current?.setIds(ids);
 	};
 
-	const onEditModeClick = (e: any, id: string) => {
+	const onEditModeClick = (e: any, id: string, groupId?: string) => {
 		e.preventDefault();
 		e.stopPropagation();
 
-		if (editingRecordId.current == id) {
-			setRecordEditingOff(id);
+		if (editingRecordId.current == id && editingGroupId.current == groupId) {
+			setRecordEditingOff(id, groupId);
 		} else {
-			setRecordEditingOn(e, id);
+			setRecordEditingOn(e, id, undefined, groupId);
 		};
 	};
 
-	const setRecordEditingOn = (e: any, id: string, retries?: number) => {
-		const ref = recordRefs.current.get(id);
-		const nameId = Relation.cellId(getIdPrefix(), 'name', id);
+	const setRecordEditingOn = (e: any, id: string, retries?: number, groupId?: string) => {
+		if (editingRecordId.current && (editingRecordId.current != id || editingGroupId.current != groupId)) {
+			setRecordEditingOff(editingRecordId.current, editingGroupId.current);
+		};
+		const instanceId = groupId ? cardInstanceId(groupId, id) : id;
+		const ref = recordRefs.current.get(instanceId);
+		const nameId = Relation.cellId(groupId ? `${getIdPrefix()}:${groupId}` : getIdPrefix(), 'name', id);
 		const nameRef = cellRefs.current.get(nameId);
 
 		if (!nameRef && (retries === undefined || retries > 0)) {
-			window.setTimeout(() => setRecordEditingOn(e, id, (retries ?? 5) - 1), 50);
+			window.setTimeout(() => setRecordEditingOn(e, id, (retries ?? 5) - 1, groupId), 50);
 			return;
 		};
 
 		if (ref && ref.setIsEditing) {
 			ref.setIsEditing(true);
 			editingRecordId.current = id;
+			editingGroupId.current = groupId;
 		};
 
 		nameRef?.onClick(e);
@@ -1576,15 +1604,15 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 
 		recordMouseDownHandlerRef.current = (e: globalThis.MouseEvent) => {
-			if ((e.target as HTMLElement)?.closest(`#record-${U.Common.esc(id)}, .menu`)) {
+			if ((e.target as HTMLElement)?.closest(`#record-${U.Common.esc(instanceId)}, .menu`)) {
 				return;
 			};
 
-			setRecordEditingOff(id);
+			setRecordEditingOff(id, groupId);
 		};
 
 		recordKeyDownHandlerRef.current = (e: KeyboardEvent) => {
-			keyboard.shortcut('escape, enter', e, () => setRecordEditingOff(id));
+			keyboard.shortcut('escape, enter', e, () => setRecordEditingOff(id, groupId));
 		};
 
 		U.Dom.addEvents(window, [
@@ -1593,8 +1621,8 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		]);
 	};
 
-	const setRecordEditingOff = (id: string) => {
-		const ref = recordRefs.current.get(id);
+	const setRecordEditingOff = (id: string, groupId?: string) => {
+		const ref = recordRefs.current.get(groupId ? cardInstanceId(groupId, id) : id);
 
 		if (recordMouseDownHandlerRef.current) {
 			U.Dom.removeEvent(window, 'mousedown', recordMouseDownHandlerRef.current);
@@ -1605,18 +1633,19 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 			recordKeyDownHandlerRef.current = null;
 		};
 
-		const nameId = Relation.cellId(getIdPrefix(), 'name', id);
+		const nameId = Relation.cellId(groupId ? `${getIdPrefix()}:${groupId}` : getIdPrefix(), 'name', id);
 		const nameRef = cellRefs.current.get(nameId);
 
 		if (ref && ref.setIsEditing) {
 			ref.setIsEditing(false);
 			editingRecordId.current = '';
+			editingGroupId.current = undefined;
 		};
 
 		nameRef?.onBlur();
 
 		// Apply any subscription reposition stashed while the name was being edited (GO-7387)
-		U.Subscription.applyPendingPosition(getSubId());
+		U.Subscription.applyPendingPosition(getSubId(groupId));
 	};
 
 	const multiSelectAction = (id: string) => {
@@ -1786,12 +1815,13 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		body = (
 			<div className="content">
 				<ViewComponent 
-					key={`view${view.id}`}
+					key={`view${view.id}:${getBoardView()?.groupRelationKey || ''}`}
 					ref={viewRef} 
 					onRefCell={(ref: any, id: string) => cellRefs.current.set(id, ref)}
 					onRefRecord={(ref: any, id: string) => recordRefs.current.set(id, ref)}
 					{...props}
 					{...dataviewProps}
+					getView={getBoardView}
 					onCellClick={onCellClick}
 					onCellChange={onCellChange}
 					onContext={onContext}

@@ -55,6 +55,8 @@
 			}
 
 			.items { flex-grow: 1; }
+			&:not(.calendarWeek) .items { display: flex; flex-direction: column; min-height: 0px; }
+			&:not(.calendarWeek) .items > .targetBot { flex: 1; height: auto; min-height: 12px; }
 
 			.record { 
 				display: flex; flex-direction: row; align-items: center; gap: 0px 4px; @include text-small; margin: 0px 0px 2px 0px; 
@@ -96,29 +98,110 @@
 		.dateSelect.calendarWeekDateSelect .side.left { flex-wrap: wrap; min-width: 0px; }
 		.dateSelect .weekRange, .dateSelect .readOnlyDate { @include text-small; color: var(--color-text-secondary); margin-left: 8px; }
 
+		.calendarWeekScroll { overflow-x: auto; min-width: 0px; }
+		.calendarWeekScroll::-webkit-scrollbar { height: 10px; }
+		.calendarWeekScroll::-webkit-scrollbar-track { background: var(--color-shape-secondary); border-radius: 5px; }
+		.calendarWeekScroll::-webkit-scrollbar-thumb { background: var(--color-control-active); border-radius: 5px; }
+		&.isInline .calendarWeekScroll { max-width: 100%; }
 		.viewContent.viewCalendar.calendarWeek {
+			--calendar-week-day-width: 168px;
+			--calendar-week-rail-width: 36px;
+			--calendar-week-nodate-width: 0px;
+			--calendar-week-weekend-rail-width: 0px;
+			min-width: calc(var(--calendar-week-columns, 7) * var(--calendar-week-day-width) + var(--calendar-week-nodate-width) + var(--calendar-week-weekend-rail-width));
+			.table > .head, .table > .body, .weekDateHead, .laneDays {
+				grid-template-columns: repeat(var(--calendar-week-columns, 7), minmax(0, 1fr));
+				align-items: stretch; justify-items: stretch; gap: 0px;
+			}
+			.table > .head > .item {
+				display: flex; align-items: center; justify-content: flex-end; min-height: 29px;
+				border-top: 0px; border-left: 0px;
+			}
+			&.calendarWeekHasNoDate {
+				--calendar-week-nodate-width: var(--calendar-week-day-width);
+				--calendar-week-nodate-background: color-mix(in srgb, var(--color-bg-primary) 40%, var(--color-shape-secondary) 60%);
+				.table > .head, .table > .body, .weekDateHead, .laneDays {
+					grid-template-columns: var(--calendar-week-nodate-width) repeat(var(--calendar-week-columns, 7), minmax(0, 1fr));
+				}
+				.table > .head > .noDate, .day.noDate {
+					position: sticky; left: 0px; background: var(--calendar-week-nodate-background); z-index: 4;
+					border-right: 1px solid var(--color-shape-secondary);
+				}
+				.table > .head > .noDate {
+					display: flex; align-items: center; gap: 4px; z-index: 6;
+					padding: 2px 6px; justify-content: space-between; text-align: left;
+				}
+				.noDateToggle .icon { transform: rotate(180deg); }
+			}
+			&.calendarWeekNoDateCollapsed {
+				--calendar-week-nodate-width: var(--calendar-week-rail-width);
+				.table > .head > .noDate {
+					flex-direction: column; justify-content: center; gap: 0px; padding: 2px 0px;
+				}
+				.noDateToggle .icon { transform: none; }
+				.noDateLabel {
+					position: absolute; top: calc(100% + 1px); left: 7px; writing-mode: vertical-rl;
+					transform: rotate(180deg); white-space: nowrap; pointer-events: none;
+					background: var(--calendar-week-nodate-background); padding: 2px;
+				}
+				.day.noDate > .items, .day.noDate > .head, .day.noDate > .laneAdd { display: none; }
+				.laneLabel { left: calc(var(--calendar-week-nodate-width) + 8px); margin-left: var(--calendar-week-nodate-width); }
+			}
+
+			.noDateToggle, .weekendToggle {
+				display: flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+				border: 0px; padding: 0px; background: var(--color-shape-highlight-light); border-radius: 4px; cursor: pointer;
+				flex-shrink: 0;
+			}
+			.table > .head :is(.noDateToggle, .weekendToggle) .icon { opacity: 1; color: var(--color-text-secondary); }
+			.noDateToggle:hover, .weekendToggle:hover { background-color: var(--color-shape-highlight-medium); }
+			.noDateToggle:focus-visible, .weekendToggle:focus-visible { outline: 1px solid var(--color-control-accent); }
+			.table > .head > .weekendHeading {
+				display: flex; align-items: center; justify-content: space-between; padding-left: 4px;
+			}
+			&.calendarWeekWeekendsCollapsed {
+				--calendar-week-weekend-rail-width: var(--calendar-week-rail-width);
+				.table > .head, .table > .body, .weekDateHead, .laneDays {
+					grid-template-columns: repeat(var(--calendar-week-columns, 5), minmax(0, 1fr)) var(--calendar-week-weekend-rail-width);
+				}
+				&.calendarWeekHasNoDate {
+					.table > .head, .table > .body, .weekDateHead, .laneDays {
+						grid-template-columns: var(--calendar-week-nodate-width) repeat(var(--calendar-week-columns, 5), minmax(0, 1fr)) var(--calendar-week-weekend-rail-width);
+					}
+				}
+				.table > .head > .weekendRail { display: flex; align-items: center; justify-content: center; padding: 0px; }
+				.weekendRail .weekendToggle .icon { transform: rotate(180deg); }
+				.table > .body::after, .weekDateHead::after, .laneDays::after {
+					content: ""; background: var(--color-shape-highlight-light);
+				}
+			}
+
 			.table { border: 0px; }
-			.table > .head .item { border-top: 0px; border-left: 0px; }
-			.table > .head .item:last-child { border-right: 0px; }
+			.table > .head > .item:last-child { border-right: 0px; }
 			.table > .body { border: 0px; flex-grow: 1; }
-			.weekDateHead, .laneDays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+			.weekDateHead, .laneDays { display: grid; }
 			.weekDateHead { flex-shrink: 0; }
 			.weekDateHead .day { min-height: 0px; padding: 4px; }
 			.weekDateHead .day .number { cursor: pointer; }
 			.day { height: auto; min-height: 104px; min-width: 0; border-top: 0px; border-bottom: 0px; border-left: 0px; padding: 4px; }
 			.table > .body > .day > .head { margin-bottom: 4px; }
-			.day:last-child { border-right: 0px; }
+			&:not(.calendarWeekWeekendsCollapsed) .day:last-child { border-right: 0px; }
 			.day.weekend { background-color: var(--color-shape-highlight-light); }
 			.items { display: flex; flex-direction: column; min-width: 0px; }
 			.items > .weekEmptyTarget { min-height: 20px; flex-grow: 1; height: auto; width: 100%; }
-			.weekCard.record { display: block; padding: 0px; margin: 0px 0px 4px; width: 100%; }
+			.items > .weekCard + .weekEmptyTarget { min-height: 4px; margin-bottom: -4px; }
+			// Overlap the end-of-day drop target with LoadMore to keep its hit area without a blank row.
+			.items > .weekLoadMore + .weekEmptyTarget { margin-top: -20px; }
+			.weekCard.record { display: block; padding: 0px; margin: 0px 0px 4px; width: 100%; position: relative; }
+			.weekCard.record:last-child, .weekCard.record:has(+ :is(.weekLoadMore, .weekEmptyTarget)) { margin-bottom: 0px; }
+			.weekCard.record .removeFromRow { position: absolute; top: 6px; right: 6px; z-index: 3; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); visibility: hidden; }
+			.weekCard.record:hover .removeFromRow, .weekCard.record:has(.selectionTarget.isSelectionSelected) .removeFromRow { visibility: visible; }
+			.weekCard.record:has(.removeFromRow) .weekCardName { padding-right: 24px; }
+			.weekCard.record .selectionTarget.isSelectionSelected::after { left: 0; width: 100%; border-radius: 6px; }
 			.weekCard.record .dropTarget { display: block; }
 			.weekCard.record .cardContent {
-				background-color: var(--color-bg-primary); border: 1px solid var(--color-shape-secondary); border-radius: 6px;
-				padding: 6px; min-width: 0px; overflow: hidden;
-			}
-			@each $color in 'grey', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'ice', 'teal', 'lime' {
-				.weekCard.record .cardContent.weekColor-#{$color} { background-color: color-mix(in srgb, var(--color-light-#{$color}) 50%, var(--color-bg-primary)); }
+				background-color: var(--dataview-card-bg, var(--color-bg-primary)); border: 1px solid var(--color-shape-secondary); border-radius: 6px;
+				padding: 6px; min-width: 0px; overflow: hidden; position: relative;
 			}
 			.weekCard.record .weekCardName { display: flex; align-items: flex-start; gap: 4px; }
 			.weekCard.record .weekCardName .iconObject { flex-shrink: 0; }
@@ -136,19 +219,22 @@
 				.cellContent.c-select .tagItem { @include text-small; margin-bottom: 0px; max-width: 100%; }
 				.cellContent.c-object .over, .cellContent.c-file .over { height: 20px; display: flex; }
 			}
-			.weekLoadMore .loadMore { cursor: pointer; margin-bottom: 8px; position: relative; z-index: 1; }
+			.weekLoadMore .loadMore { cursor: pointer; margin: 0px; position: relative; z-index: 1; }
 			.weekNotice button { border: 0px; background: none; font: inherit; color: var(--color-text-secondary); }
 			.weekGroups { display: flex; flex-flow: column; flex: 1 0 auto; }
 			.weekGroup { display: flex; flex-flow: column; }
 			.weekGroup:last-of-type { flex: 1 0 auto; }
 			.weekGroup:last-of-type .laneDays { flex: 1 0 auto; }
 			.laneHeader { border-top: 1px solid var(--color-shape-secondary); border-bottom: 1px solid var(--color-shape-secondary); height: 32px; flex-shrink: 0; display: flex; align-items: center; padding: 4px 8px; min-width: 0px; }
+			.laneLabel { position: sticky; left: 8px; display: flex; align-items: center; min-width: 0px; max-width: 100%; background: var(--color-bg-primary); }
 			.laneHeader .cellContent { width: auto; max-width: 100%; padding: 0px; }
 			.laneText { @include text-small; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 			.laneObject { display: flex; gap: 4px; align-items: center; min-width: 0px; cursor: pointer; }
 			.laneObject .iconObject { flex-shrink: 0; }
 			.laneObject .name { @include text-overflow-nw; }
 			.laneDay { min-height: 84px; padding-top: 20px; }
+			.laneDay .items > .weekCard + .weekEmptyTarget { min-height: 16px; margin-bottom: 0px; }
+			.laneDay .weekCard.record:last-child { margin-bottom: 16px; }
 			.laneAdd { position: absolute; top: 0px; left: 3px; width: 20px !important; height: 20px !important; opacity: 0; }
 			.laneDay:hover .laneAdd, .laneDay:focus-within .laneAdd { opacity: 1; }
 			.weekNotice { @include text-small; display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
