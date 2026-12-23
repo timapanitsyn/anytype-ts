@@ -20,9 +20,12 @@ const options = {
 	uncolored: { color: '' }, wrong: { color: 'invalid' },
 };
 
+const commonMock = { space: 'space-color' };
+
 beforeEach(() => {
+	commonMock.space = 'space-color';
 	vi.stubGlobal('S', {
-		Common: { space: 'space-color' },
+		Common: commonMock,
 		Record: { getRelationByKey: key => relations.find(it => it.relationKey == key), getDataviewRelations: () => relations },
 	});
 	vi.stubGlobal('Relation', {
@@ -90,9 +93,9 @@ describe('board color preference', () => {
 		expect(readBoardPreferences('other-root', args[1], args[2]).colorRelationKey).toBe('');
 		expect(readBoardPreferences(args[0], 'other-block', args[2]).colorRelationKey).toBe('');
 		expect(readBoardPreferences(args[0], args[1], 'other-view').colorRelationKey).toBe('');
-		S.Common.space = 'other-space';
+		commonMock.space = 'other-space';
 		expect(readBoardPreferences(...args).colorRelationKey).toBe('');
-		S.Common.space = 'space-color';
+		commonMock.space = 'space-color';
 		vi.mocked(Storage.getAccountId).mockReturnValueOnce('other-account');
 		expect(readBoardPreferences(...args).colorRelationKey).toBe('');
 		expect(readBoardPreferences(...args).colorRelationKey).toBe('status');
