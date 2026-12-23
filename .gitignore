@@ -63,3 +63,4 @@ coldsync*.log
 # Local Russian working documentation
 /docs/features/fork-changes.md
 /docs/features/kanban.md
+/docs/features/calendar-week-preview/week-planning.html
