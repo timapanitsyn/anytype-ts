@@ -12,14 +12,16 @@ In Layout, choose Color cards by and select a status or tag property. Blackboard
 
 - Hovering gives the card a subtle background tint like Kanban. Click the title to open an object. Click the card background to select it. Edit values directly on the card. Choose visible fields in the standard view Properties menu. Old toolbar selections are ignored. Page content stays in the object popup.
 - Drag the background of a card to move it. Placement, movement and resizing snap to the visible dots at the current zoom. Multi-card moves preserve relative offsets. Resize from any edge or corner. Shift-click or Shift-drag the background for multi-selection. Remove from board clears placement only.
-- Drag a selected card's port to another card in the same space. The first connection creates the shared multi-object property Blackboard connections (blackboardLinks) if needed. The source must be editable. Existing links in previously selected properties remain in those fields and are not migrated automatically. Removing a connection changes the source property. These writes and ordinary field edits affect real shared objects, including outside Blackboard.
-- The drawer is virtualized. The canvas culls offscreen cards and paths. Check dense graphs with real icons and subscriptions separately from synthetic drawer benchmarks.
+- Drag a selected card's port to another card in the same space. The source must be editable. Removing an arrow updates the source object's property.
 
-## Connection scope
+## Connection scope in v19
 
-- Layout → Connections → Shared uses the original Blackboard connections property. Two boards showing the same pair of objects will show the same arrow. Removing the shared arrow affects both.
-- This board only uses a separate multi-object property created on the first new arrow for the view. Switching modes does not migrate or delete existing links. Switch back to see the other set.
-- The choice is local to the view on this device. The properties are ordinary Anytype data visible to other users with access. Separate sets do not confer privacy.
+Each view uses its own multi-object property. The English name includes the view name at creation and a short identifier. The key uses stable root, block and view IDs, so renaming the view preserves its connections. Separate arrow sets are ordinary Anytype data and do not limit who can see the properties.
+
+The Shared selector is hidden. Existing board-specific views keep their data. On opening a legacy shared view the client takes a one-time snapshot of directed links between placed objects in the filtered result. Panning and zooming do not affect this selection. The client adds these links to the board property, keeping existing links and leaving the original Blackboard connections property untouched. Later changes to filters or placements do not import additional shared arrows.
+
+The migration record is local to the account, device and view. Opening another device with an old layout can trigger that device's own import. Copying an arrow changes real object properties. The user must have write access to the source.
+
 - The four-corner button in the bottom-right zoom controls fits the visible board contents. The controls leave space for the inline resize handle.
 
 ## Object drawer

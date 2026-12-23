@@ -4,7 +4,7 @@ import * as I from 'Interface';
 import { cardColorRelationTypes, getCardColorOptions } from 'Lib/cardColor';
 import { getEffectiveBoardView, getObjectBoardOptions, readBoardPreferences, writeBoardPreferences } from 'Lib/boardGrouping';
 import { getCalendarPreferenceKey, useCalendarPreferences, readCalendarPreferences, writeCalendarPreferences, getCalendarWeekRelationOptions, getCalendarWeekRelationTypes } from 'Lib/calendarWeek';
-import { getBlackboardPreferenceKey, isBlackboardEnabled, setBlackboardEnabled, useBlackboardLayout, getBlackboardColorRelationKey, setBlackboardColorRelationKey, useBlackboardColorRelationKey, getBlackboardConnectionsMode, setBlackboardConnectionsMode, useBlackboardConnectionsMode } from '../../../block/dataview/view/blackboard/layoutPreference';
+import { getBlackboardPreferenceKey, isBlackboardEnabled, setBlackboardEnabled, useBlackboardLayout, getBlackboardColorRelationKey, setBlackboardColorRelationKey, useBlackboardColorRelationKey } from '../../../block/dataview/view/blackboard/layoutPreference';
 
 const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
@@ -15,7 +15,6 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const blackboardKey = getBlackboardPreferenceKey(rootId, blockId, view.id);
 	const blackboardEnabled = useBlackboardLayout(blackboardKey);
 	useBlackboardColorRelationKey(blackboardKey);
-	useBlackboardConnectionsMode(blackboardKey);
 	const calendarPreferenceKey = getCalendarPreferenceKey(rootId, blockId, view.id);
 	useCalendarPreferences(calendarPreferenceKey);
 	const n = useRef(-1);
@@ -135,12 +134,6 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	};
 
 	const getLocalOptions = (id: string) => {
-		if (id == 'blackboardConnectionsMode') {
-			return [
-				{ id: 'shared', name: translate('blockDataviewBlackboardConnectionsShared') },
-				{ id: 'board', name: translate('blockDataviewBlackboardConnectionsBoard') },
-			];
-		};
 		if (id == 'calendarPeriod') {
 			return [
 				{ id: 'month', name: translate('menuDataviewViewEditCalendarMonth') },
@@ -156,7 +149,6 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const getLocalOptionValue = (id: string): string => {
 		if (id == 'boardColorRelationKey') return readBoardPreferences(rootId, blockId, view.id).colorRelationKey || 'none';
 		if (id == 'blackboardColorRelationKey') return getBlackboardColorRelationKey(blackboardKey) || 'none';
-		if (id == 'blackboardConnectionsMode') return getBlackboardConnectionsMode(blackboardKey);
 		const preferences = readCalendarPreferences(calendarPreferenceKey);
 		if (id == 'calendarPeriod') return preferences.period;
 		if (id == 'calendarGroupRelationKey') return preferences.groupRelationKey || 'none';
@@ -169,8 +161,6 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			writeBoardPreferences(rootId, blockId, view.id, { colorRelationKey: value == 'none' ? '' : value });
 		} else if (id == 'blackboardColorRelationKey') {
 			setBlackboardColorRelationKey(blackboardKey, value == 'none' ? '' : value);
-		} else if (id == 'blackboardConnectionsMode') {
-			setBlackboardConnectionsMode(blackboardKey, value == 'board' ? 'board' : 'shared');
 		} else if (id == 'calendarPeriod') {
 			writeCalendarPreferences(calendarPreferenceKey, { period: value == 'week' ? 'week' : 'month' });
 		} else if (id == 'calendarGroupRelationKey') {
@@ -257,7 +247,6 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		};
 		if (isBlackboard) {
 			settings.push(getSetting('blackboardColorRelationKey', translate('menuDataviewViewEditCalendarColor')));
-			settings.push(getSetting('blackboardConnectionsMode', translate('blockDataviewBlackboardConnections')));
 		};
 
 		if (isCalendar) {
@@ -409,7 +398,6 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			case 'calendarGroupRelationKey':
 			case 'calendarColorRelationKey':
 			case 'blackboardColorRelationKey':
-			case 'blackboardConnectionsMode':
 			case 'boardColorRelationKey': {
 				menuId = 'select';
 				const options = getLocalOptions(item.id);

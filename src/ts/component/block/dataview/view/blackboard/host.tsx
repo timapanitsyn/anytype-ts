@@ -5,9 +5,10 @@ import * as I from 'Interface';
 import { getCardColor } from 'Lib/cardColor';
 import BlackboardDrawer, { blackboardObjectDragType } from './drawer';
 import BlackboardCard from './card';
-import { canUpdateLinks, getBlackboardConnectionProperty, getBlackboardLinkKey, getLinks, isBlackboardLinkKey, updateLink } from './links';
+import { BLACKBOARD_LINK_KEY, canUpdateLinks, getBlackboardConnectionProperty, getBlackboardLinkKey, getLinks, isBlackboardLinkKey, updateLink } from './links';
 import { BlackboardState, MAX_HEIGHT, MIN_HEIGHT, clampHeight, getBlackboardQuery, getBlackboardCardKeys } from './model';
-import { getBlackboardPreferenceKey, useBlackboardColorRelationKey, useBlackboardConnectionsMode } from './layoutPreference';
+import { getBlackboardPreferenceKey, isBlackboardEnabled, useBlackboardColorRelationKey } from './layoutPreference';
+import { getBlackboardMigrationStatus, migrateBlackboardLinks } from './migration';
 import {
 	Camera, Point, Rect, PortSide, Route, SIDES, DEFAULT_CAMERA, CARD_WIDTH, CARD_HEIGHT,
 	autoRoute, availableCard, cardRect, edgeCurve, edgeKey, fitCamera, magneticTarget, overlaps,
@@ -66,6 +67,9 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const activeSubId = useRef('');
 	const querySignature = useRef('');
 	const pendingSubs = useRef(new Set<string>());
+	const mounted = useRef(false);
+	const initialState = useRef(state);
+	const migrationWarning = useRef(false);
 	const gesture = useRef<Gesture>(null);
 	const previewRef = useRef<Preview>({});
 	const latestState = useRef(state);
@@ -81,23 +85,37 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const view = props.getView();
 	const viewId = view?.id || '';
 	const preferenceKey = getBlackboardPreferenceKey(rootId, block.id, viewId);
-	const connectionsMode = useBlackboardConnectionsMode(preferenceKey);
-	const requestedKey = useMemo(() => getBlackboardConnectionProperty(connectionsMode, rootId, block.id, viewId), [ connectionsMode, rootId, block.id, viewId ]);
+	const spaceId = S.Common.space;
+	const [ migrationStatus, setMigrationStatus ] = useState(() => getBlackboardMigrationStatus(preferenceKey));
+	const initialMigrationStatus = useRef(migrationStatus);
+	const shouldMigrate = !readonly && (migrationStatus === 'snapshot' || migrationStatus === 'pending');
+	const migrationAllowed = useRef(shouldMigrate);
+	migrationAllowed.current = shouldMigrate;
+	const initialPlacementCount = useMemo(() => Object.keys(initialState.current.positions).length, []);
+	const requestedKey = useMemo(() => getBlackboardConnectionProperty(rootId, block.id, viewId), [ rootId, block.id, viewId ]);
 	const activeConnectionKey = useRef(requestedKey);
 	activeConnectionKey.current = requestedKey;
 	const nextKey = getBlackboardLinkKey(S.Common.space, requestedKey);
 	const relationKeys = (props.getVisibleRelations?.() || []).map(it => it.relationKey).filter(key => key !== 'name' && !isBlackboardLinkKey(key));
 	const preferredColor = useBlackboardColorRelationKey(preferenceKey);
-	const { colorRelationKey, keys } = getBlackboardCardKeys(props, relationKeys, nextKey, preferredColor);
+	// Subscribe to the deterministic destination key before creating it during migration.
+	// Keeping that query stable until the copy completes avoids interrupting the snapshot.
+	const cardKeys = getBlackboardCardKeys(props, relationKeys, shouldMigrate ? requestedKey : nextKey, preferredColor);
+	const { colorRelationKey } = cardKeys;
+	const keys = shouldMigrate && initialMigrationStatus.current === 'snapshot' && initialPlacementCount > 1 ? [ ...cardKeys.keys, BLACKBOARD_LINK_KEY ] : cardKeys.keys;
 	const keysSignature = JSON.stringify(keys);
 	const desiredQuery = getBlackboardQuery(props, keys);
 	const desiredSignature = JSON.stringify(desiredQuery);
+	const currentSignature = useRef(desiredSignature);
+	currentSignature.current = desiredSignature;
 	const subscriptionReady = Boolean(subId && subId === activeSubId.current && querySignature.current === desiredSignature);
 	const data = useMemo(() => computed(() => {
 		const records = subId ? S.Record.getRecords(subId, JSON.parse(keysSignature)) : [];
 		return { records, objects: new Map(records.map(record => [ record.id, record ])) };
 	}), [ subId, keysSignature ]).get();
 	const { records, objects } = data;
+	const searchIds = props.getSearchIds?.();
+	const knownEmptySnapshot = initialPlacementCount < 2 || Boolean(searchIds && !searchIds.length);
 	const placedIds = useMemo(() => Object.keys(state.positions), [ state.positions ]);
 	const rects = useMemo(() => {
 		const result: Record<string, Rect> = Object.create(null);
@@ -158,7 +176,13 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 			pendingSubs.current.delete(id);
 			if (activeSubId.current !== id || message.error.code) {
 				U.Subscription.destroyList([ id ], true);
-				if (activeSubId.current === id) activeSubId.current = '';
+				if (activeSubId.current === id) {
+					activeSubId.current = '';
+					if (shouldMigrate && !migrationWarning.current) {
+						migrationWarning.current = true;
+						Preview.toastShow({ text: translate('blockDataviewBlackboardMigrationRead') });
+					};
+				};
 				return;
 			};
 			setSubId(id);
@@ -220,7 +244,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	};
 
 	const mutateLink = (from: string, to: string, route: Route | null, add: boolean) => {
-		if (!subscriptionReady || busyLink || !objects.has(from) || !objects.has(to) || !canUpdateLinks(readonly, objects.get(from))) return;
+		if (!subscriptionReady || shouldMigrate || busyLink || !objects.has(from) || !objects.has(to) || !canUpdateLinks(readonly, objects.get(from))) return;
 		const saveRoute = (linkKey: string) => onStateChange(previous => {
 			const key = JSON.stringify([ linkKey, edgeKey(from, to) ]);
 			const routes = { ...previous.routes };
@@ -267,7 +291,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 			} else if (!selected.has(id) || side || direction) {
 				selected = new Set([ id ]);
 			};
-			if (side && subscriptionReady && !busyLink && canUpdateLinks(readonly, objects.get(id))) kind = 'connect';
+			if (side && subscriptionReady && !shouldMigrate && !busyLink && canUpdateLinks(readonly, objects.get(id))) kind = 'connect';
 			else if (side) return;
 			else if (direction) kind = 'resize';
 			else kind = 'move';
@@ -390,11 +414,13 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 
 	useImperativeHandle(ref, () => ({ load }));
 	useEffect(() => {
+		mounted.current = true;
 		const canvas = canvasRef.current;
 		const observer = new ResizeObserver(() => setSize({ width: canvas.clientWidth, height: canvas.clientHeight }));
 		observer.observe(canvas);
 		canvas.addEventListener('wheel', onWheel, { passive: false });
 		return () => {
+			mounted.current = false;
 			observer.disconnect();
 			canvas.removeEventListener('wheel', onWheel);
 			stopSubscription();
@@ -404,6 +430,39 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	}, []);
 	useEffect(() => { finish(false); load(); }, [ desiredSignature ]);
 	useEffect(() => { finish(false); setSelectedEdgeId(''); }, [ requestedKey ]);
+	useEffect(() => {
+		if (initialMigrationStatus.current === 'blocked' && !readonly && !migrationWarning.current) {
+			migrationWarning.current = true;
+			Preview.toastShow({ text: translate('blockDataviewBlackboardMigrationStorage') });
+		};
+	}, [ readonly ]);
+	useEffect(() => {
+		if (!shouldMigrate || (!subscriptionReady && !knownEmptySnapshot)) return;
+		const isBoardCurrent = () => mounted.current && isBlackboardEnabled(preferenceKey) && preferenceKey === getBlackboardPreferenceKey(rootId, block.id, props.getView()?.id || '');
+		let active = true;
+		const isCurrent = () => active && migrationAllowed.current && isBoardCurrent() && currentSignature.current === desiredSignature && (!subscriptionReady || activeSubId.current === subId);
+		const refresh = () => {
+			if (isBoardCurrent()) setMigrationStatus(getBlackboardMigrationStatus(preferenceKey));
+		};
+		const copy = async () => {
+			await migrateBlackboardLinks({
+				preferenceKey, rootId, blockId: block.id, spaceId, subId, linkKey: requestedKey, viewName: view?.name, readonly,
+				records: subscriptionReady ? records : [], positions: initialState.current.positions, routes: initialState.current.routes,
+				isCurrent,
+				onRoute: (from, to, route) => onStateChange(previous => {
+					const key = JSON.stringify([ requestedKey, edgeKey(from, to) ]);
+					return previous.routes?.[key] ? {} : { routes: { ...previous.routes, [key]: route } };
+				}),
+				onChange: refresh,
+			});
+			refresh();
+		};
+		void copy().catch(error => {
+			console.warn('[Blackboard] Could not migrate connections', error);
+			if (isCurrent()) Preview.toastShow({ text: translate('blockDataviewBlackboardMigrationSkipped') });
+		});
+		return () => { active = false; };
+	}, [ shouldMigrate, subscriptionReady, knownEmptySnapshot, desiredSignature, subId ]);
 
 	const grid = gridInterval(camera.zoom) * camera.zoom;
 	const commonProps = { rootId, blockId: block.id, subId, relationKeys, readonly: readonly || !subscriptionReady, viewProps: props };
@@ -481,7 +540,7 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 				<button type="button" aria-label={translate('blockDataviewBlackboardZoomOut')} onClick={() => zoom(1 / 1.2)}>&minus;</button>
 				<span>{Math.round(camera.zoom * 100)}%</span>
 				<button type="button" aria-label={translate('blockDataviewBlackboardZoomIn')} onClick={() => zoom(1.2)}>+</button>
-				{selectedEdge && <button type="button" className="blackboardSelectionAction" disabled={busyLink || !canUpdateLinks(readonly, objects.get(selectedEdge.from))}
+				{selectedEdge && <button type="button" className="blackboardSelectionAction" disabled={shouldMigrate || busyLink || !canUpdateLinks(readonly, objects.get(selectedEdge.from))}
 					onClick={() => mutateLink(selectedEdge.from, selectedEdge.to, null, false)}>
 					{translate('blockDataviewBlackboardRemoveLink')} &middot; {U.Object.name(objects.get(selectedEdge.from))} &rarr; {U.Object.name(objects.get(selectedEdge.to))}
 				</button>}

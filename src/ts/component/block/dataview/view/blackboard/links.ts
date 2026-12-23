@@ -1,6 +1,5 @@
 import * as I from 'Interface';
 import sha1 from 'sha1';
-import type { BlackboardConnectionsMode } from './layoutPreference';
 
 // Heart derives relation IDs from the supplied relationKey within each space.
 // Reserving a key makes creation idempotent and avoids matching by translated names.
@@ -10,8 +9,8 @@ const BOARD_LINK_PREFIX = 'blackboardLinksBoard';
 
 // Heart's unique keys are space-scoped and use a dash as their separator.
 // The board property therefore uses a stable, delimiter-free digest of the board's IDs.
-export const getBlackboardConnectionProperty = (mode: BlackboardConnectionsMode, rootId: string, blockId: string, viewId: string): string => (
-	mode === 'board' ? `${BOARD_LINK_PREFIX}${sha1(JSON.stringify([ rootId, blockId, viewId ]))}` : BLACKBOARD_LINK_KEY
+export const getBlackboardConnectionProperty = (rootId: string, blockId: string, viewId: string): string => (
+	`${BOARD_LINK_PREFIX}${sha1(JSON.stringify([ rootId, blockId, viewId ]))}`
 );
 
 export const isBlackboardLinkKey = (key: string): boolean => key === BLACKBOARD_LINK_KEY || /^blackboardLinksBoard[0-9a-f]{40}$/.test(key);
@@ -66,7 +65,9 @@ interface LinkUpdate {
 	targetId: string;
 	add: boolean;
 	readonly?: boolean;
-	linkKey?: string;
+	spaceId?: string;
+	silent?: boolean;
+	linkKey: string;
 	viewName?: string;
 };
 
@@ -114,21 +115,33 @@ function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string,
 	});
 };
 
+// The initial migration must validate the source relation before interpreting
+// values as object IDs, even when the relation subscription is still loading.
+export function readLegacyLinkRelation (spaceId: string): Promise<boolean> {
+	return new Promise(resolve => {
+		const filters = [ { relationKey: 'relationKey', condition: I.FilterCondition.Equal, value: BLACKBOARD_LINK_KEY } ];
+		C.ObjectSearch(spaceId, filters, [], J.Relation.relation, '', 0, 2, message => {
+			const records = message.records || [];
+			resolve(!message.error?.code && records.length === 1 && isBlackboardLinkRelation(records[0], spaceId));
+		});
+	});
+};
 /** Read independently of the view filters and use Heart's atomic list delta operation. */
 export function updateLink (params: LinkUpdate, callback: (success: boolean, linkKey?: string) => void) {
-	const { rootId, subId, recordId, targetId, add, readonly, linkKey = BLACKBOARD_LINK_KEY, viewName = '' } = params;
-	const record = S.Detail.get(subId, recordId);
-	const spaceId = record.spaceId || S.Detail.get(rootId, rootId).spaceId;
+	const { rootId, subId, recordId, targetId, add, readonly, linkKey, viewName = '' } = params;
+	// Migration supplies the snapshot's space even if its cards are now filtered out.
+	const record = params.spaceId ? null : S.Detail.get(subId, recordId);
+	const spaceId = params.spaceId || record?.spaceId || S.Detail.get(rootId, rootId).spaceId;
 	const lock = JSON.stringify([ spaceId, recordId ]);
 	const fail = (message: string) => {
-		Preview.toastShow({ text: message });
+		if (!params.silent) Preview.toastShow({ text: message });
 		callback(false);
 	};
-	if (!isBlackboardLinkKey(linkKey)) {
+	if (!isBlackboardLinkKey(linkKey) || linkKey === BLACKBOARD_LINK_KEY) {
 		fail(translate('blockDataviewBlackboardLinkInvalidProperty'));
 		return;
 	};
-	if (!spaceId || !canUpdateLinks(readonly, record) || !recordId || !targetId || recordId == targetId) {
+	if (!spaceId || readonly || !U.Space.canMyParticipantWrite(spaceId) || (!params.spaceId && !canUpdateLinks(readonly, record)) || !recordId || !targetId || recordId == targetId) {
 		fail(translate('blockDataviewBlackboardLinkPermission'));
 		return;
 	};
