@@ -1,7 +1,7 @@
 import React, { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { computed } from 'mobx';
 import { CellMeasurer, CellMeasurerCache, List, defaultCellRangeRenderer } from 'react-virtualized';
-import { Icon, IconObject, ObjectName, Filter, Button } from 'Component';
+import { Icon, IconObject, ObjectName, Filter, Button, Loader } from 'Component';
 import CommentForm from '../comment/form';
 import type { DiscussionInboxEntry, InboxFilter } from 'Store/discussions';
 import * as I from 'Interface';
@@ -588,13 +588,7 @@ const MenuDiscussions = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 				<button type="button" role="tab" title={translate('discussionsSentHint')} aria-selected={tab === 'sent'} className={tab === 'sent' ? 'active' : ''} onClick={() => selectTab('sent')}>{translate('discussionsSent')}</button>
 				<button type="button" role="tab" title={translate('discussionsAllHint')} aria-selected={tab === 'all'} className={tab === 'all' ? 'active' : ''} onClick={() => selectTab('all')}>{translate('commonAll')}</button>
 			</div>
-			{historyLoading || historyPartial ? (
-				<div className="inboxHistoryStatus">
-					<span role="status">{historyLoading ? U.String.sprintf(translate('discussionsHistoryLoading'), entries.length) : translate('discussionsHistoryPartial')}</span>
-					{historyPartial ? <button type="button" className="button blank size28" onClick={() => S.Discussions.refresh(space)}>{translate('commonRetry')}</button> : null}
-				</div>
-			) : null}
-			<div className="inboxListHost" ref={listHostRef}>
+			<div className="inboxListHost" ref={listHostRef} aria-busy={historyLoading}>
 				{listRows.length && listHeight > 0 && listSize.width > 0 ? (
 					<List
 						ref={listRef}
@@ -614,8 +608,15 @@ const MenuDiscussions = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 						onScroll={({ scrollTop }) => { scrollTopRef.current = scrollTop; saveScrollAnchor(visibleStart.current); }}
 					/>
 				) : null}
+				{!listRows.length && historyLoading ? <div className="inboxEmpty" role="status" aria-label={translate('spaceStatus1')}><Loader /></div> : null}
 				{!rows.length && !historyLoading && !historyPartial ? <div className="inboxEmpty">{translate(searchText ? 'discussionsSearchEmpty' : tab === 'inbox' ? inboxFilter === 'unread' ? 'discussionsUnreadEmpty' : 'discussionsInboxEmpty' : tab === 'sent' ? 'discussionsSentEmpty' : 'discussionsEmpty')}</div> : null}
 			</div>
+			{historyPartial ? (
+				<div className="inboxHistoryStatus">
+					<span role="status">{translate('discussionsHistoryPartial')}</span>
+					<button type="button" className="button blank size28" onClick={() => S.Discussions.refresh(space)}>{translate('commonRetry')}</button>
+				</div>
+			) : null}
 		</div>
 	);
 });
