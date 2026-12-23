@@ -53,7 +53,8 @@
 	}
 	.blackboardCanvas {
 		position: absolute; inset: 0; overflow: hidden; overscroll-behavior: contain; outline: none;
-		touch-action: none; cursor: grab; background-image: radial-gradient(circle, var(--color-shape-highlight-medium) 1px, transparent 1.2px);
+		touch-action: none; cursor: grab; background-color: color-mix(in srgb, var(--color-bg-primary) 94%, #000);
+		background-image: radial-gradient(circle, var(--color-shape-highlight-dark) 1px, transparent 1.2px);
 	}
 	.blackboardCanvas:active { cursor: grabbing; }
 	.blackboardStage { position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none; }
@@ -64,7 +65,7 @@
 	.blackboardEdgeHit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
 	.blackboardNode {
 		position: absolute; pointer-events: auto; border: 1px solid var(--color-shape-secondary); border-radius: 10px;
-		background: var(--color-bg-primary); color: var(--color-text-primary); cursor: grab;
+		background: var(--dataview-card-bg, var(--color-bg-primary)); color: var(--color-text-primary); cursor: grab;
 		box-shadow: 0 4px 14px rgba(0,0,0,.12); user-select: none;
 	}
 	.blackboardNode.isSelected { border-color: var(--color-control-accent); z-index: 1; }
@@ -105,3 +106,7 @@
 	.blackboardHost:hover .blackboardResize, .blackboardResize:focus-visible { opacity: 1; }
 }
 .blocks .block.blockDataview.isInline .viewContent.viewBlackboard { height: auto; }
+
+html.themeDark .blocks .block.blockDataview .blackboardCanvas {
+	background-color: color-mix(in srgb, var(--color-bg-primary) 55%, #000);
+}

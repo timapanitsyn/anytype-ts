@@ -4,6 +4,10 @@ Choose Settings → Layout → Blackboard in a collection or query. Create a sep
 
 The desktop stores the mode, placements, camera and connection routing locally per account, space, root, block and view. A duplicated view has a new ID and starts without the original local preferences. Clearing local app storage loses the layout.
 
+## Card colors
+
+In Layout, choose Color cards by and select a status or tag property. Blackboard uses the Kanban palette and the first valid colored option. The selected property can be hidden on the card. Empty values keep the normal background. Choose None to reset. The setting is local to this view and independent of Kanban. The canvas is darker than the default cards in both themes.
+
 ## Cards and connections
 
 - Click the underlined title to open an object. Click the card background to select it. Edit values directly on the card. Choose visible fields in the standard view Properties menu. Old toolbar selections are ignored. Page content stays in the object popup.

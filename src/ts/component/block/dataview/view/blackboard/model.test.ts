@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import Storage from 'Lib/storage';
 import { availableCard } from './geometry';
 import * as I from 'Interface';
-import { blackboardPreferenceKey, getBlackboardQuery, readBlackboard, writeBlackboard } from './model';
+import { blackboardPreferenceKey, getBlackboardCardKeys, getBlackboardQuery, readBlackboard, writeBlackboard } from './model';
 
 vi.mock('Lib/storage', () => ({ default: { get: vi.fn(), set: vi.fn() } }));
 
@@ -51,5 +51,28 @@ describe('Blackboard view', () => {
 		expect(getBlackboardQuery({ ...props, isCollection: false })).toMatchObject({ collectionId: '', sources: [ 'source' ] });
 		expect(getBlackboardQuery({ ...props, getSearchIds: () => [] })).toBeNull();
 		vi.unstubAllGlobals();
+	});
+
+	it('subscribes to an eligible color property even when it is hidden from the card fields', () => {
+		const status = { relationKey: 'status', name: 'Status', format: I.RelationType.Select };
+		const tags = { relationKey: 'tags', name: 'Tags', format: I.RelationType.MultiSelect };
+		const relations = [ status, tags, { ...status, relationKey: 'archived', isArchived: true }, { ...status, relationKey: 'object', format: I.RelationType.Object } ];
+		vi.stubGlobal('J', { Relation: { default: [ 'id', 'name' ] } });
+		vi.stubGlobal('S', { Record: { getDataviewRelations: () => relations } });
+		vi.stubGlobal('Relation', { getSetOfObjects: vi.fn(() => []) });
+		vi.stubGlobal('U', { Common: { arrayUniqueObjects: (items, key) => [ ...new Map(items.map(item => [ item[key], item ])).values() ] } });
+		const props = { rootId: 'root', block: { id: 'block' }, getTarget: () => ({ id: 'collection' }) } as I.ViewComponent;
+		const visible = [ 'tags' ];
+		try {
+			expect(getBlackboardCardKeys(props, visible, 'nextStep', 'status')).toEqual({ colorRelationKey: 'status', keys: [ 'id', 'name', 'tags', 'nextStep', 'status' ] });
+			expect(visible).toEqual([ 'tags' ]);
+			expect(getBlackboardCardKeys(props, visible, 'nextStep', 'tags')).toEqual({ colorRelationKey: 'tags', keys: [ 'id', 'name', 'tags', 'nextStep' ] });
+			for (const key of [ '', 'missing', 'archived', 'object' ]) {
+				expect(getBlackboardCardKeys(props, visible, 'nextStep', key)).toEqual({ colorRelationKey: '', keys: [ 'id', 'name', 'tags', 'nextStep' ] });
+			};
+			expect(Relation.getSetOfObjects).toHaveBeenCalledWith('root', 'collection', I.ObjectLayout.Relation);
+		} finally {
+			vi.unstubAllGlobals();
+		};
 	});
 });

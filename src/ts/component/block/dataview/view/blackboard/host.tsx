@@ -2,10 +2,12 @@ import React, { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useR
 import { computed } from 'mobx';
 import { Icon } from 'Component';
 import * as I from 'Interface';
+import { getCardColor } from 'Lib/cardColor';
 import BlackboardDrawer, { blackboardObjectDragType } from './drawer';
 import BlackboardCard from './card';
 import { canUpdateLinks, getBlackboardLinkKey, getLinks, updateLink } from './links';
-import { BlackboardState, MAX_HEIGHT, MIN_HEIGHT, clampHeight, getBlackboardQuery } from './model';
+import { BlackboardState, MAX_HEIGHT, MIN_HEIGHT, clampHeight, getBlackboardQuery, getBlackboardCardKeys } from './model';
+import { getBlackboardPreferenceKey, useBlackboardColorRelationKey } from './layoutPreference';
 import {
 	Camera, Point, Rect, PortSide, Route, SIDES, DEFAULT_CAMERA, CARD_WIDTH, CARD_HEIGHT,
 	autoRoute, availableCard, cardRect, edgeCurve, edgeKey, fitCamera, magneticTarget, overlaps,
@@ -77,7 +79,9 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 	const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 	const nextKey = getBlackboardLinkKey(S.Common.space);
 	const relationKeys = (props.getVisibleRelations?.() || []).map(it => it.relationKey).filter(key => key !== 'name' && key !== nextKey);
-	const keys = [ ...new Set([ ...J.Relation.default, ...relationKeys, ...(nextKey ? [ nextKey ] : []) ]) ];
+	const preferenceKey = getBlackboardPreferenceKey(rootId, block.id, props.getView()?.id || '');
+	const preferredColor = useBlackboardColorRelationKey(preferenceKey);
+	const { colorRelationKey, keys } = getBlackboardCardKeys(props, relationKeys, nextKey, preferredColor);
 	const keysSignature = JSON.stringify(keys);
 	const desiredQuery = getBlackboardQuery(props, keys);
 	const desiredSignature = JSON.stringify(desiredQuery);
@@ -442,8 +446,9 @@ const BlackboardHost = forwardRef<I.ViewRef, Props>((props, ref) => {
 						const rect = rects[id];
 						const selected = selection.has(id);
 						const target = preview.connection?.target;
+						const color = getCardColor(objects.get(id), colorRelationKey);
 						return (
-							<div key={id} className={`blackboardNode ${selected ? 'isSelected' : ''} ${locatedId === id ? 'isLocated' : ''}`}
+							<div key={id} className={`blackboardNode ${color ? `cardColor-${color}` : ''} ${selected ? 'isSelected' : ''} ${locatedId === id ? 'isLocated' : ''}`}
 								data-id={id} style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
 								<BlackboardCard {...commonProps} record={objects.get(id)} />
 								{directions.map(direction => <span key={direction} className="blackboardGrip" data-direction={direction} />)}

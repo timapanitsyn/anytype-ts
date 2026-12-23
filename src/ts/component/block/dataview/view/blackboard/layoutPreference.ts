@@ -22,7 +22,7 @@ export const setBlackboardEnabled = (key: string, enabled: boolean) => {
 	window.dispatchEvent(new CustomEvent(layoutEvent, { detail: key }));
 };
 
-export const useBlackboardLayout = (key: string) => {
+const useBlackboardPreference = <T>(key: string, read: (key: string) => T) => {
 	const subscribe = useCallback((listener: () => void) => {
 		const onChange = (event: CustomEvent<string>) => {
 			if (event.detail === key) listener();
@@ -30,6 +30,31 @@ export const useBlackboardLayout = (key: string) => {
 		window.addEventListener(layoutEvent, onChange);
 		return () => window.removeEventListener(layoutEvent, onChange);
 	}, [ key ]);
-	const snapshot = () => isBlackboardEnabled(key);
+	const snapshot = () => read(key);
 	return useSyncExternalStore(subscribe, snapshot, snapshot);
 };
+
+export const useBlackboardLayout = (key: string) => useBlackboardPreference(key, isBlackboardEnabled);
+
+// Store card color independently of the canvas geometry, which may be saved by
+// an in-flight drag or camera update after the Layout menu has changed the color.
+export const getBlackboardColorRelationKey = (key: string): string => {
+	try {
+		const value = Storage.get(`${key}:cardColor`, true);
+		return typeof value === 'string' ? value : '';
+	} catch {
+		return '';
+	};
+};
+
+export const setBlackboardColorRelationKey = (key: string, relationKey: string) => {
+	if (getBlackboardColorRelationKey(key) === relationKey) return;
+	try {
+		Storage.set(`${key}:cardColor`, relationKey, true);
+	} catch (error) {
+		console.warn('[Blackboard] Could not persist card color', error);
+	};
+	window.dispatchEvent(new CustomEvent(layoutEvent, { detail: key }));
+};
+
+export const useBlackboardColorRelationKey = (key: string) => useBlackboardPreference(key, getBlackboardColorRelationKey);

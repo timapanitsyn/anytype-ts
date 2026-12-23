@@ -1,5 +1,6 @@
 import * as I from 'Interface';
 import Storage from 'Lib/storage';
+import { getCardColorOptions, withCardColorKey } from 'Lib/cardColor';
 import { Camera, Route, SIDES, clampZoom, MIN_WIDTH, MIN_CARD_HEIGHT } from './geometry';
 
 export const DEFAULT_HEIGHT = 500;
@@ -68,6 +69,12 @@ export const writeBlackboard = (key: string, state: BlackboardState) => {
 	} catch (error) {
 		console.warn('[Blackboard] Could not persist local settings', error);
 	};
+};
+
+export const getBlackboardCardKeys = (props: I.ViewComponent, relationKeys: string[], nextKey: string, preferredColor: string) => {
+	const colorRelationKey = preferredColor && getCardColorOptions(props.rootId, props.block.id, props.getTarget()?.id).some(it => it.id === preferredColor) ? preferredColor : '';
+	const keys = [ ...new Set([ ...J.Relation.default, ...relationKeys, ...(nextKey ? [ nextKey ] : []) ]) ];
+	return { colorRelationKey, keys: withCardColorKey(keys, colorRelationKey) };
 };
 
 // Match the normal dataview search. ObjectGraph also returns neighbouring link
