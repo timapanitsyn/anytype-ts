@@ -1,5 +1,6 @@
 import * as I from 'Interface';
 import Storage from 'Lib/storage';
+import { Camera, Route, SIDES, clampZoom, MIN_WIDTH, MIN_CARD_HEIGHT } from './geometry';
 
 export const DEFAULT_HEIGHT = 500;
 export const MIN_HEIGHT = 200;
@@ -8,12 +9,18 @@ export const MAX_HEIGHT = 1600;
 export interface BlackboardPoint {
 	x: number;
 	y: number;
+	width?: number;
+	height?: number;
 };
 
 export interface BlackboardState {
 	enabled: boolean;
 	height: number;
 	positions: Record<string, BlackboardPoint>;
+	camera?: Camera;
+	routes?: Record<string, Route>;
+	relationKeys?: string[];
+	nextKey?: string;
 };
 
 export const blackboardPreferenceKey = (accountId: string, spaceId: string, rootId: string, blockId: string, viewId: string) => {
@@ -29,31 +36,29 @@ export const readBlackboard = (key: string): BlackboardState => {
 	} catch (error) {
 		console.warn('[Blackboard] Local storage unavailable', error);
 	};
-	const positions = {};
+	const positions: BlackboardState["positions"] = Object.create(null);
 	for (const [ id, point ] of Object.entries(stored?.positions || {})) {
 		if (Number.isFinite(point?.x) && Number.isFinite(point?.y)) {
-			positions[id] = { x: Math.max(0, point.x), y: Math.max(0, point.y) };
+			positions[id] = { x: point.x, y: point.y };
+			if (Number.isFinite(point.width)) positions[id].width = Math.max(MIN_WIDTH, point.width);
+			if (Number.isFinite(point.height)) positions[id].height = Math.max(MIN_CARD_HEIGHT, point.height);
 		};
 	};
+	const optional: Partial<BlackboardState> = {};
+	const camera = stored?.camera;
+	if (camera && [ camera.x, camera.y, camera.zoom ].every(Number.isFinite)) {
+		optional.camera = { x: camera.x, y: camera.y, zoom: clampZoom(camera.zoom) };
+	};
+	if (stored?.routes) {
+		optional.routes = Object.fromEntries(Object.entries(stored.routes).filter(([ , route ]) => route && SIDES.includes(route.from) && SIDES.includes(route.to)));
+	};
+	if (Array.isArray(stored?.relationKeys)) optional.relationKeys = stored.relationKeys.filter(key => typeof key === 'string');
+	if (typeof stored?.nextKey === 'string') optional.nextKey = stored.nextKey;
 	return {
+		...optional,
 		enabled: stored?.enabled === true,
 		height: Number.isFinite(stored?.height) ? clampHeight(stored.height) : DEFAULT_HEIGHT,
 		positions,
-	};
-};
-
-const GRID = 32;
-
-export const availablePoint = (positions: Record<string, BlackboardPoint>, start: BlackboardPoint, columns: number): BlackboardPoint => {
-	const occupied = new Set(Object.values(positions).map(point => `${Math.round(point.x / GRID)}:${Math.round(point.y / GRID)}`));
-	const x = Math.max(1, Math.round(start.x / GRID));
-	const y = Math.max(1, Math.round(start.y / GRID));
-	let index = 0;
-	while (true) {
-		const col = x + index % columns;
-		const row = y + Math.floor(index / columns);
-		if (!occupied.has(`${col}:${row}`)) return { x: col * GRID, y: row * GRID };
-		index++;
 	};
 };
 
@@ -67,7 +72,7 @@ export const writeBlackboard = (key: string, state: BlackboardState) => {
 
 // Match the normal dataview search. ObjectGraph also returns neighbouring link
 // targets, which must not populate the collection/query's Blackboard drawer.
-export const getBlackboardQuery = (props: I.ViewComponent): Partial<I.SearchSubscribeParam> | null => {
+export const getBlackboardQuery = (props: I.ViewComponent, relationKeys: string[] = []): Partial<I.SearchSubscribeParam> | null => {
 	const { rootId, isCollection, getView, getTarget, getSources, getSearchIds } = props;
 	const view = getView();
 	const target = getTarget();
@@ -93,7 +98,7 @@ export const getBlackboardQuery = (props: I.ViewComponent): Partial<I.SearchSubs
 		sources,
 		filters: Dataview.getFilteredFilters(filters).map(it => Dataview.filterMapper({ ...it, includeTime: false }, { rootId })),
 		sorts: Dataview.getFilteredSorts(sorts).map(it => Dataview.sortMapper(it)),
-		keys: J.Relation.default,
+		keys: [ ...new Set([ ...J.Relation.default, ...relationKeys ]) ],
 		limit: 0,
 		noDeps: true,
 	};

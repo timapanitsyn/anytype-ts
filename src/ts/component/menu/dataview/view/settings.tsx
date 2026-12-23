@@ -1,6 +1,7 @@
 import React, { forwardRef, useRef, useImperativeHandle, useEffect, } from 'react';
 import { InputWithLabel, MenuItemVertical } from 'Component';
 import * as I from 'Interface';
+import { getBlackboardPreferenceKey, useBlackboardLayout } from '../../../block/dataview/view/blackboard/layoutPreference';
 
 const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
@@ -11,6 +12,9 @@ const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const n = useRef(-1);
 	const preventSaveOnClose = useRef(false);
 	const view = data.view.get();
+	const blackboardEnabled = useBlackboardLayout(getBlackboardPreferenceKey(rootId, blockId, view.id));
+	const isBlackboard = view.type === I.ViewType.Graph && blackboardEnabled;
+	const layoutName = isBlackboard ? translate('blockDataviewBlackboardSwitch') : Dataview.defaultViewName(view.type);
 	const block = S.Block.getLeaf(rootId, blockId);
 	const nameValue = useRef(view.name);
 
@@ -55,6 +59,7 @@ const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
 	const setName = () => {
 		let n = view.name;
+		if (isBlackboard && n === layoutName) n = '';
 
 		for (const i in I.ViewType) {
 			if (n == Dataview.defaultViewName(Number(i))) {
@@ -123,7 +128,7 @@ const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		};
 		// Navigating into Calendar Layout can change purely local preferences.
 		// Preserve normal name saves, including edits to or from an empty name.
-		if ([ I.ViewType.Calendar, I.ViewType.Board ].includes(view.type) && nameValue.current === view.name) {
+		if ((isBlackboard || [ I.ViewType.Calendar, I.ViewType.Board ].includes(view.type)) && nameValue.current === view.name) {
 			return;
 		};
 
@@ -146,7 +151,7 @@ const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		};
 
 		const layoutSettings = [
-			{ id: 'layout', name: translate('menuDataviewObjectTypeEditLayout'), subComponent: 'dataviewViewLayout', caption: Dataview.defaultViewName(view.type) },
+			{ id: 'layout', name: translate('menuDataviewObjectTypeEditLayout'), subComponent: 'dataviewViewLayout', caption: layoutName },
 			isBoard ? { id: 'group', name: translate('libDataviewGroups'), subComponent: 'dataviewGroupList' } : null,
 			{ id: 'relations', name: translate('commonRelations'), subComponent: 'dataviewRelationList', caption: relationCnt.join(', ') },
 		];
@@ -316,7 +321,7 @@ const MenuViewSettings = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 					value={view.name}
 					label={translate('menuDataviewViewName')}
 					readonly={isReadonly}
-					placeholder={Dataview.defaultViewName(view.type)}
+					placeholder={layoutName}
 					maxLength={32}
 					onFocus={onNameFocus}
 					onBlur={onNameBlur}

@@ -1,5 +1,4 @@
 @import "~scss/_mixins";
-@import "./blackboard";
 
 .blocks {
 	.block.blockDataview {
@@ -10,49 +9,10 @@
 
 			canvas { width: 100%; height: 100%; background: var(--color-bg-primary); display: block; }
 			canvas.move { cursor: move; }
-			.blackboardSwitch {
-				position: absolute; top: 16px; right: 16px; z-index: 4; padding: 6px 12px; border-radius: 6px;
-				border: 1px solid var(--color-shape-secondary); background: var(--color-bg-primary); color: var(--color-text-secondary);
-				font: inherit; cursor: pointer;
-			}
-			.blackboardSwitch:hover { color: var(--color-text-primary); background: var(--color-shape-highlight-medium); }
-			.blackboardHost {
-				position: relative; width: 100%; height: 100%; border: 1px solid var(--color-shape-secondary);
-				border-radius: 8px; overflow: hidden; background: var(--color-bg-primary);
-			}
-			.blackboardCanvas {
-				position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain;
-			}
-			.blackboardStage {
-				position: relative; width: 100%; height: 100%;
-				background-image: radial-gradient(circle, var(--color-shape-highlight-medium) 1px, transparent 1px);
-				background-size: 20px 20px;
-			}
-			.blackboardMarker {
-				position: absolute; display: flex; align-items: center; gap: 5px; max-width: 140px;
-				transform: translate(-50%, -50%); outline: none; white-space: nowrap;
-				color: var(--color-text-primary); background: var(--color-bg-primary); padding: 3px; border-radius: 4px;
-			}
-			.blackboardMarkerDot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--color-text-secondary); }
-			.blackboardMarkerName { display: none; overflow: hidden; text-overflow: ellipsis; }
-			.blackboardMarkerRemove {
-				display: none; border: 0; background: transparent; padding: 0; color: var(--color-text-secondary); cursor: pointer;
-			}
-			.blackboardMarker:hover, .blackboardMarker:focus-within, .blackboardMarker.isLocated { z-index: 5; }
-			.blackboardMarker:hover .blackboardMarkerName, .blackboardMarker:focus-within .blackboardMarkerName, .blackboardMarker.isLocated .blackboardMarkerName { display: block; }
-			.blackboardMarker:hover .blackboardMarkerRemove, .blackboardMarker:focus-within .blackboardMarkerRemove, .blackboardMarker.isLocated .blackboardMarkerRemove { display: block; }
-			.blackboardMarker.isLocated { z-index: 5; box-shadow: 0 0 0 4px var(--color-shape-highlight-medium); }
-			.blackboardMarker.isLocated .blackboardMarkerDot { background: var(--color-control-accent); }
-			.blackboardResize {
-				position: absolute; bottom: 0; right: 0; z-index: 3; cursor: ns-resize; touch-action: none;
-				padding: 0; border: 0; background: var(--color-bg-primary); opacity: 0; transition: $transitionAllCommon;
-			}
-			.blackboardHost:hover .blackboardResize, .blackboardResize:focus-visible { opacity: 1; }
 		}
 	}
 
 	.block.blockDataview.isInline {
 		.viewContent.viewGraph { height: 500px; }
-		.viewContent.viewGraph.isBlackboard { height: auto; }
 	}
 }

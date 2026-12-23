@@ -43,3 +43,72 @@
 @media (prefers-reduced-motion: reduce) {
 	.blackboardDrawer .blackboardDrawerPanel { transition: none; }
 }
+
+@import "./blackboard/card";
+
+.blocks .block.blockDataview {
+	.viewContent.viewBlackboard { position: relative; height: 100%; }
+	.blackboardHost {
+		position: relative; width: 100%; height: 100%; border: 1px solid var(--color-shape-secondary);
+		border-radius: 8px; overflow: hidden; background: var(--color-bg-primary);
+		container-type: inline-size;
+	}
+	.blackboardCanvas {
+		position: absolute; inset: 0; overflow: hidden; overscroll-behavior: contain; outline: none;
+		touch-action: none; cursor: grab; background-image: radial-gradient(circle, var(--color-shape-highlight-medium) 1px, transparent 1.2px);
+	}
+	.blackboardCanvas:active { cursor: grabbing; }
+	.blackboardStage { position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none; }
+	.blackboardEdges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+	.blackboardEdge { fill: none; stroke: var(--color-control-accent); stroke-width: 1.7; }
+	.blackboardEdge.isSelected { stroke-width: 3; }
+	.blackboardEdge.isPreview { stroke-dasharray: 5 3; stroke-width: 2; }
+	.blackboardEdgeHit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+	.blackboardNode {
+		position: absolute; pointer-events: auto; border: 1px solid var(--color-shape-secondary); border-radius: 10px;
+		background: var(--color-bg-primary); color: var(--color-text-primary); cursor: pointer;
+		box-shadow: 0 4px 14px rgba(0,0,0,.12); user-select: none;
+	}
+	.blackboardNode.isSelected { border-color: var(--color-control-accent); z-index: 1; }
+	.blackboardNode.isLocated { box-shadow: 0 0 0 4px var(--color-shape-highlight-medium); }
+	.blackboardGrip { position: absolute; z-index: 2; }
+	.blackboardGrip[data-direction='n'], .blackboardGrip[data-direction='s'] { left: 8px; right: 8px; height: 8px; cursor: ns-resize; }
+	.blackboardGrip[data-direction='w'], .blackboardGrip[data-direction='e'] { top: 8px; bottom: 8px; width: 8px; cursor: ew-resize; }
+	.blackboardGrip[data-direction^='n'] { top: -4px; }
+	.blackboardGrip[data-direction^='s'] { bottom: -4px; }
+	.blackboardGrip[data-direction$='e'] { right: -4px; }
+	.blackboardGrip[data-direction$='w'] { left: -4px; }
+	.blackboardGrip[data-direction='ne'], .blackboardGrip[data-direction='sw'] { width: 12px; height: 12px; cursor: nesw-resize; }
+	.blackboardGrip[data-direction='nw'], .blackboardGrip[data-direction='se'] { width: 12px; height: 12px; cursor: nwse-resize; }
+	.blackboardPort {
+		position: absolute; z-index: 3; border: 2px solid var(--color-control-accent); background: var(--color-bg-primary);
+		width: 12px; height: 12px; padding: 0; border-radius: 50%; transform: translate(-50%, -50%); cursor: crosshair;
+	}
+	.blackboardPort:hover, .blackboardPort.isTarget { background: var(--color-control-accent); box-shadow: 0 0 0 4px var(--color-shape-highlight-medium); }
+	.blackboardPort[data-side='left'] { left: 0; top: 50%; }
+	.blackboardPort[data-side='top'] { left: 50%; top: 0; }
+	.blackboardPort[data-side='right'] { left: 100%; top: 50%; }
+	.blackboardPort[data-side='bottom'] { left: 50%; top: 100%; }
+	.blackboardSelection { position: absolute; pointer-events: none; border: 1px solid var(--color-control-accent); background: var(--color-shape-highlight-light); }
+	.blackboardControls {
+		position: absolute; z-index: 5; bottom: 12px; left: 50%; transform: translateX(-50%);
+		max-width: calc(100% - 48px); display: flex; align-items: center; gap: 4px; padding: 4px;
+		border: 1px solid var(--color-shape-secondary); border-radius: 8px; background: var(--color-bg-primary);
+		box-shadow: 0 4px 10px rgba(0,0,0,.1); white-space: nowrap;
+	}
+	.blackboardControls button { font: inherit; color: var(--color-text-primary); border: 0; background: transparent; border-radius: 4px; cursor: pointer; padding: 4px 7px; overflow: hidden; text-overflow: ellipsis; }
+	.blackboardControls button:hover { background: var(--color-shape-highlight-medium); }
+	.blackboardControls button:disabled { opacity: .5; cursor: default; }
+	.blackboardControls > span { font-size: 12px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+	.blackboardResize {
+		position: absolute; bottom: 0; right: 0; z-index: 5; cursor: ns-resize; touch-action: none;
+		padding: 0; border: 0; background: var(--color-bg-primary); opacity: 0; transition: $transitionAllCommon;
+	}
+	.blackboardHost:hover .blackboardResize, .blackboardResize:focus-visible { opacity: 1; }
+	.blackboardHost .blackboardPropertyToolbar { right: 12px; z-index: 5; max-width: calc(100% - 64px); }
+	@container (max-width: 590px) {
+		.blackboardHost .blackboardPropertyToolbar { top: auto; bottom: 54px; }
+		.blackboardHost .blackboardPropertyPanel { top: auto; bottom: calc(100% + 6px); max-width: calc(100cqw - 24px); }
+	}
+}
+.blocks .block.blockDataview.isInline .viewContent.viewBlackboard { height: auto; }

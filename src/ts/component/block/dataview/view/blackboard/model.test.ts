@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import Storage from 'Lib/storage';
+import { availableCard } from './geometry';
 import * as I from 'Interface';
-import { availablePoint, blackboardPreferenceKey, getBlackboardQuery, readBlackboard, writeBlackboard } from './model';
+import { blackboardPreferenceKey, getBlackboardQuery, readBlackboard, writeBlackboard } from './model';
 
 vi.mock('Lib/storage', () => ({ default: { get: vi.fn(), set: vi.fn() } }));
 
@@ -19,12 +20,12 @@ describe('Blackboard view', () => {
 	it('allocates distinct positions by ID and reuses an empty slot', () => {
 		const positions = {};
 		for (let i = 0; i < 40; i++) {
-			positions[`object-${i}`] = availablePoint(positions, { x: 64, y: 64 }, 3);
+			positions[`object-${i}`] = availableCard(positions, { x: 64, y: 64 }, 3);
 		};
 		expect(new Set(Object.values(positions).map(point => JSON.stringify(point))).size).toBe(40);
 		const slot = positions['object-1'];
 		delete positions['object-1'];
-		expect(availablePoint(positions, { x: 64, y: 64 }, 3)).toEqual(slot);
+		expect(availableCard(positions, { x: 64, y: 64 }, 3)).toEqual(slot);
 	});
 
 	it('builds a real collection or source query with the active view and search filters', () => {
@@ -41,7 +42,8 @@ describe('Blackboard view', () => {
 			rootId: 'root', isCollection: true, getView: () => view, getTarget: () => ({ id: 'collection' }),
 			getSources: () => [ 'source' ], getSearchIds: () => [ 'id-a', 'id-b' ],
 		} as I.ViewComponent;
-		const collection = getBlackboardQuery(props);
+		const collection = getBlackboardQuery(props, [ 'status', 'nextStep' ]);
+		expect(collection.keys).toEqual([ 'id', 'name', 'status', 'nextStep' ]);
 		expect(collection).toMatchObject({ collectionId: 'collection', sources: [], limit: 0, noDeps: true });
 		expect(collection.filters).toEqual(expect.arrayContaining([
 			expect.objectContaining(filter), expect.objectContaining({ relationKey: 'id', value: [ 'id-a', 'id-b' ] }),

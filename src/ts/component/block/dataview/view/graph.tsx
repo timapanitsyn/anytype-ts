@@ -1,9 +1,6 @@
 import React, { forwardRef, useEffect, useState, useRef, useImperativeHandle } from 'react';
 import { GraphProvider } from 'Component';
 import * as I from 'Interface';
-import Storage from 'Lib/storage';
-import BlackboardHost from './blackboard/host';
-import { BlackboardState, blackboardPreferenceKey, readBlackboard, writeBlackboard } from './blackboard/model';
 
 const PADDING = 46;
 
@@ -13,26 +10,15 @@ const ViewGraph = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 	const cn = [ 'viewContent', className ];
 	const nodeRef = useRef(null);
 	const graphRef = useRef(null);
-	const blackboardRef = useRef<I.ViewRef>(null);
 	const [ data, setData ] = useState({ nodes: [], edges: [] });
-	const preferenceKey = blackboardPreferenceKey(Storage.getAccountId(), S.Common.space, rootId, block.id, getView()?.id || '');
-	const [ blackboard, setBlackboard ] = useState(() => readBlackboard(preferenceKey));
-	const updateBlackboard = (patch: Partial<BlackboardState>) => {
-		const next = { ...blackboard, ...patch };
-		setBlackboard(next);
-		writeBlackboard(preferenceKey, next);
-	};
-	if (blackboard.enabled) {
-		cn.push('isBlackboard');
-	};
 
-	const loadGraph = () => {
+	const load = () => {
 		const view = getView();
 		if (!view) {
 			return;
 		};
 
-		const searchIds = getSearchIds?.();
+		const searchIds = getSearchIds();
 		const filters = Dataview.getActiveFilters(view).concat(U.Data.getGraphFilters()).map(it => Dataview.filterMapper(it, { rootId }));
 		const settings = S.Common.getGraph(J.Constant.graphId.dataview);
 		const target = getTarget();
@@ -46,14 +32,6 @@ const ViewGraph = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 				setData(U.Data.getGraphData(message));
 			};
 		});
-	};
-
-	const load = () => {
-		if (blackboard.enabled) {
-			blackboardRef.current?.load?.();
-		} else {
-			loadGraph();
-		};
 	};
 
 	const resize = () => {
@@ -90,23 +68,13 @@ const ViewGraph = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 		resize();
 	}, [ data ]);
 
-	const onSwitch = (event: React.MouseEvent<HTMLButtonElement>) => {
-		event.stopPropagation();
-		if (blackboard.enabled) {
-			loadGraph();
-		};
-		updateBlackboard({ enabled: !blackboard.enabled });
-	};
-
 	return (
 		<div 
 			ref={nodeRef} 
 			className="wrap"
 		>
 			<div className={cn.join(' ')}>
-				{blackboard.enabled ? (
-					<BlackboardHost {...props} ref={blackboardRef} state={blackboard} onStateChange={updateBlackboard} />
-				) : <GraphProvider
+				<GraphProvider 
 					key="graph"
 					{...props} 
 					ref={graphRef} 
@@ -114,11 +82,8 @@ const ViewGraph = forwardRef<I.ViewRef, I.ViewComponent>((props, ref) => {
 					rootId="" 
 					data={data}
 					storageKey={J.Constant.graphId.dataview}
-					load={loadGraph}
-				/>}
-				<button type="button" className="blackboardSwitch" onMouseDown={event => event.stopPropagation()} onClick={onSwitch}>
-					{translate(blackboard.enabled ? 'blockDataviewBlackboardGraph' : 'blockDataviewBlackboardSwitch')}
-				</button>
+					load={load}
+				/>
 			</div>
 		</div>
 	);

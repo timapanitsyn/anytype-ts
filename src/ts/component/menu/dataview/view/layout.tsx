@@ -4,6 +4,7 @@ import * as I from 'Interface';
 import { cardColorRelationTypes, getCardColorOptions } from 'Lib/cardColor';
 import { getEffectiveBoardView, getObjectBoardOptions, readBoardPreferences, writeBoardPreferences } from 'Lib/boardGrouping';
 import { getCalendarPreferenceKey, useCalendarPreferences, readCalendarPreferences, writeCalendarPreferences, getCalendarWeekRelationOptions, getCalendarWeekRelationTypes } from 'Lib/calendarWeek';
+import { getBlackboardPreferenceKey, isBlackboardEnabled, setBlackboardEnabled, useBlackboardLayout } from '../../../block/dataview/view/blackboard/layoutPreference';
 
 const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
@@ -11,6 +12,8 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const { data, className, classNameWrap } = param;
 	const { rootId, blockId, readonly, onSave, onSelect, isInline, getTarget } = data;
 	const view = data.view.get();
+	const blackboardKey = getBlackboardPreferenceKey(rootId, blockId, view.id);
+	const blackboardEnabled = useBlackboardLayout(blackboardKey);
 	const calendarPreferenceKey = getCalendarPreferenceKey(rootId, blockId, view.id);
 	useCalendarPreferences(calendarPreferenceKey);
 	const n = useRef(-1);
@@ -90,7 +93,7 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		onKeyDown(e);
 	};
 
-	const save = (withName?: boolean) => {
+	const save = (withName?: boolean, onSuccess?: () => void) => {
 		if (!block || !view || isReadonly) {
 			return;
 		};
@@ -112,7 +115,8 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 			view.name = saveParam.current.name;
 		};
 
-		Dataview.viewUpdate(rootId, blockId, view.id, saveParam.current, () => {
+		Dataview.viewUpdate(rootId, blockId, view.id, saveParam.current, (message: any) => {
+			if (!message?.error?.code) onSuccess?.();
 			if (clearGroups) {
 				Dataview.groupUpdate(rootId, blockId, view.id, []);
 				C.BlockDataviewGroupOrderUpdate(rootId, blockId, { viewId: view.id, groups: [] }, () => {
@@ -170,6 +174,7 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		const isBoard = type == I.ViewType.Board;
 		const isCalendar = type == I.ViewType.Calendar;
 		const isGraph = type == I.ViewType.Graph;
+		const isBlackboard = isGraph && blackboardEnabled;
 		const isTimeline = type == I.ViewType.Timeline;
 		const coverOption = Relation.getCoverOptions(rootId, blockId).find(it => it.id == coverRelationKey);
 
@@ -281,11 +286,11 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 				id: 'hideIcon', name: translate('menuDataviewViewEditShowIcon'), withSwitch: true, switchValue: !hideIcon,
 				onSwitch: (e: any, v: boolean) => onSwitch(e, 'hideIcon', !v),
 			});
-		} else {
+		} else if (!isBlackboard) {
 			settings.push({ id: 'graphSettings', name: translate('commonSettings'), arrow: true });
 		};
 
-		if (isInline || isBoard || isGallery) {
+		if (!isBlackboard && (isInline || isBoard || isGallery)) {
 			const options = Relation.getPageLimitOptions(type, isInline);
 			settings.push({ id: 'pageLimit', name: translate('menuDataviewViewEditPageLimit'), caption: (pageLimit || options[0].id), arrow: true });
 		};
@@ -559,15 +564,24 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
 		if (item.sectionId == 'type') {
 			let withName = false;
+			const previousType = saveParam.current.type;
+			const previousBlackboard = isBlackboardEnabled(blackboardKey);
+			const nextBlackboard = item.blackboard === true;
+			const defaultName = (type: I.ViewType, blackboard: boolean) => type === I.ViewType.Graph && blackboard ? translate('blockDataviewBlackboardSwitch') : Dataview.defaultViewName(type);
 
-			if (saveParam.current.name == Dataview.defaultViewName(saveParam.current.type)) {
-				saveParam.current.name = Dataview.defaultViewName(item.id);
+			if (saveParam.current.name == defaultName(previousType, previousBlackboard)) {
+				saveParam.current.name = defaultName(item.id, nextBlackboard);
 				withName = true;
 			};
 
 			saveParam.current.type = item.id;
 			n.current = -1;
-			save(withName);
+			if (previousType === item.id && !withName && previousBlackboard !== nextBlackboard) {
+				hasLocalChanges.current = true;
+				setBlackboardEnabled(blackboardKey, nextBlackboard);
+			} else {
+				save(withName, () => setBlackboardEnabled(blackboardKey, nextBlackboard));
+			};
 
 			const object = getTarget();
 
@@ -604,11 +618,12 @@ const MenuViewLayout = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		it.icon = viewIconMap[it.id] || `view c${it.id}`;
 		return it;
 	});
+	layouts.push({ id: I.ViewType.Graph, name: translate('blockDataviewBlackboardSwitch'), sectionId: 'type', icon: 'widget/sidebarToggle', blackboard: true });
 
 	const Layout = (item: any) => {
 		const cn = [ 'layout' ];
 
-		if (type == item.id) {
+		if (type == item.id && (type !== I.ViewType.Graph || Boolean(item.blackboard) === blackboardEnabled)) {
 			cn.push('active');
 		};
 		if (isReadonly) {

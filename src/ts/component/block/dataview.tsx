@@ -16,7 +16,7 @@ import ViewBoard from './dataview/view/board';
 import ViewGallery from './dataview/view/gallery';
 import ViewList from './dataview/view/list';
 import ViewCalendar from './dataview/view/calendar';
-import ViewGraph from './dataview/view/graph';
+import ViewGraph from './dataview/view/graphLayout';
 import ViewTimeline from './dataview/view/timeline';
 import * as I from 'Interface';
 import Storage from 'Lib/storage';

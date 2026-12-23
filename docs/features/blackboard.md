@@ -1,6 +1,15 @@
-# Blackboard concept
+# Blackboard for Desktop 0.58.0
 
-Blackboard is an optional desktop mode of a Graph view. The first milestone is the object drawer and local placement. Full cards and editable connections are separate milestones.
+Choose Settings → Layout → Blackboard in a collection or query. Create a separate view first to keep another layout available. Graph stays available as its own tile. Heart receives the standard Graph type, so other clients show Graph. A default view name may change with the layout. Custom names are retained.
+
+The desktop stores the mode, placements, camera, field choices and connection routing locally per account, space, root, block and view. A duplicated view has a new ID and starts without the original local preferences. Clearing local app storage loses the layout.
+
+## Cards and connections
+
+- Click a card to open the object. Click a field to edit it. Use Properties to choose the fields on the board. Page content stays in the object popup.
+- Drag to move. Resize from any edge or corner. Shift-click or Shift-drag the background for multi-selection. Remove from board clears placement only.
+- Choose a multi-valued Object property for connections or create Next step. Drag a selected card's port to another card. Removing a connection changes the source property. These writes and ordinary field edits affect real shared objects, including outside Blackboard.
+- The drawer is virtualized. The canvas culls offscreen cards and paths. Check dense graphs with real icons and subscriptions separately from synthetic drawer benchmarks.
 
 ## Object drawer
 
@@ -15,9 +24,3 @@ Blackboard is an optional desktop mode of a Graph view. The first milestone is t
 2. Measure input to the next painted result over repeated searches. Target a 95th percentile below 100 ms for 10,000 local names. Include duplicate names, missing icons and Cyrillic. Repeat with actual data and icons before claiming production latency.
 3. Switch between Graph and Blackboard repeatedly. Change filters mid-request and close the view. Check for late replies, leaked subscriptions and stale objects. Mount two inline collections on one page and verify independent heights and placements.
 4. Profile pointer movement with a performance trace. Avoid storage writes and full list reconciliation per pointer event. Verify cancellation, pointer loss and component teardown.
-
-## Before adding cards and connections
-
-Use board coordinates independent of screen dimensions. Migrate temporary positions explicitly. Index rectangles spatially, mount only the viewport plus a margin, pin active edits and simplify distant nodes. Use one camera transform per animation frame. Keep an adjacency index and update only affected edges during a drag. Cull by curve bounds so lines crossing the viewport survive. Measure dense fans and cycles with up to 10,000 edges before choosing a rendering backend.
-
-Only selected properties belong on cards. Open the full object in a popup on click. Property clicks edit the field directly. Resize from any edge or corner with a cursor change only. Connection handles take precedence at edge midpoints. A relation edit must preserve links outside the current view.
