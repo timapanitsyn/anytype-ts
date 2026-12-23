@@ -49,6 +49,19 @@ export const canUpdateLinks = (readonly: boolean, record: any) => Boolean(!reado
 	!record.isReadonly && !record.isArchived && !record.isDeleted && record.spaceId && U.Space.canMyParticipantWrite(record.spaceId) &&
 	S.Block.isAllowed(record.restrictions, [ I.RestrictionObject.Details ], true));
 
+interface ViewPermission {
+	rootId: string;
+	blockId: string;
+	viewId?: string;
+	spaceId?: string;
+	readonly?: boolean;
+};
+
+export function canWriteBlackboardView ({ rootId, blockId, viewId, spaceId, readonly }: ViewPermission): boolean {
+	return Boolean(!readonly && spaceId && viewId && S.Record.getView(rootId, blockId, viewId)?.id === viewId &&
+		U.Space.canMyParticipantWrite(spaceId) && S.Block.checkFlags(rootId, blockId, [ I.RestrictionDataview.View ]));
+};
+
 export function linkOperation (key: string, values: string[], sourceId: string, targetId: string, add: boolean, maxCount = 0) {
 	if (!key || !sourceId || !targetId || sourceId == targetId) return null;
 	const exists = values.includes(targetId);
@@ -57,25 +70,23 @@ export function linkOperation (key: string, values: string[], sourceId: string, 
 	return { relationKey: key, [add ? 'add' : 'remove']: [ targetId ] };
 };
 
-interface LinkUpdate {
-	rootId: string;
-	blockId: string;
-	viewId?: string;
+interface LinkUpdate extends ViewPermission {
 	subId: string;
 	recordId: string;
 	targetId: string;
 	add: boolean;
-	readonly?: boolean;
-	spaceId?: string;
 	silent?: boolean;
 	linkKey: string;
 	viewName?: string;
+	isCurrent?: () => boolean;
+	beforeWrite?: () => boolean;
 };
 
+export type LinkFailure = 'invalid' | 'retry' | 'uncertain';
 const pending = new Set<string>();
 
 /** Query the reserved property by its actual key, including records absent from the UI store. */
-function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string, create: boolean, canWrite: () => boolean, callback: (relation: any, error?: string) => void) {
+function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string, create: boolean, canWrite: () => boolean, callback: (relation: any, error?: string, failure?: LinkFailure) => void) {
 	// Include archived/deleted definitions to prevent stale writes recreating a removed board property.
 	const filters = [
 		{ relationKey: 'relationKey', condition: I.FilterCondition.Equal, value: linkKey },
@@ -84,7 +95,7 @@ function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string,
 	];
 	const accept = (relation: any) => {
 		if (!isBlackboardLinkRelation(relation, spaceId, linkKey) || !relation.id) {
-			callback(null, translate('blockDataviewBlackboardLinkInvalidProperty'));
+			callback(null, translate('blockDataviewBlackboardLinkInvalidProperty'), 'invalid');
 			return;
 		};
 		// Use the same subscription as the native property editor, so the canvas sees the key immediately.
@@ -92,13 +103,13 @@ function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string,
 		callback(relation);
 	};
 	C.ObjectSearch(spaceId, filters, [], J.Relation.relation, '', 0, 2, message => {
-		if (message.error?.code) {
-			callback(null, message.error.description || translate('blockDataviewBlackboardLinkReadProperty'));
+		if (message?.error?.code || message?.error?.transport || !Array.isArray(message?.records)) {
+			callback(null, message?.error?.description || translate('blockDataviewBlackboardLinkReadProperty'), 'retry');
 			return;
 		};
 		const records = message.records || [];
 		if (records.length > 1) {
-			callback(null, translate('blockDataviewBlackboardLinkInvalidProperty'));
+			callback(null, translate('blockDataviewBlackboardLinkInvalidProperty'), 'invalid');
 		} else if (records.length) {
 			accept(records[0]);
 		} else if (create && canWrite()) {
@@ -109,80 +120,122 @@ function ensureLinkRelation (spaceId: string, linkKey: string, viewName: string,
 				relationFormatObjectTypes: [],
 				relationMaxCount: 0,
 			}, spaceId, result => {
-				if (result.error?.code) {
-					callback(null, result.error.description || translate('blockDataviewBlackboardLinkCreateProperty'));
+				if (result?.error?.code || result?.error?.transport || !result?.details) {
+					callback(null, result?.error?.description || translate('blockDataviewBlackboardLinkCreateProperty'), 'retry');
 					return;
 				};
 				accept(result.details);
 			});
 		} else {
-			callback(null, translate('blockDataviewBlackboardLinkReadProperty'));
+			callback(null, translate('blockDataviewBlackboardLinkReadProperty'), create ? 'retry' : 'invalid');
 		};
 	});
 };
 
 // The initial migration must validate the source relation before interpreting
 // values as object IDs, even when the relation subscription is still loading.
-export function readLegacyLinkRelation (spaceId: string): Promise<boolean> {
+export function readLegacyLinkRelation (spaceId: string): Promise<'valid' | 'invalid' | 'retry'> {
 	return new Promise(resolve => {
 		const filters = [ { relationKey: 'relationKey', condition: I.FilterCondition.Equal, value: BLACKBOARD_LINK_KEY } ];
 		C.ObjectSearch(spaceId, filters, [], J.Relation.relation, '', 0, 2, message => {
-			const records = message.records || [];
-			resolve(!message.error?.code && records.length === 1 && isBlackboardLinkRelation(records[0], spaceId));
+			if (message?.error?.code || message?.error?.transport || !Array.isArray(message?.records)) {
+				resolve('retry');
+				return;
+			};
+			const { records } = message;
+			resolve(records.length === 1 && isBlackboardLinkRelation(records[0], spaceId) ? 'valid' : 'invalid');
 		});
 	});
 };
+
+function readLinkRecords (spaceId: string, ids: string[], linkKey: string, callback: (records: any[] | null, error?: string) => void) {
+	const keys = Array.from(new Set([ ...J.Relation.default, linkKey ]));
+	C.ObjectSearch(spaceId, [ { relationKey: 'id', condition: I.FilterCondition.In, value: ids } ], [], keys, '', 0, ids.length, message => {
+		if (message?.error?.code || message?.error?.transport || !Array.isArray(message?.records)) {
+			callback(null, message?.error?.description || translate('blockDataviewBlackboardLinkReadCards'));
+			return;
+		};
+		callback(message.records);
+	});
+};
+
+type LinkRead = 'present' | 'absent' | 'retry';
+function readLinkValue (spaceId: string, recordId: string, targetId: string, linkKey: string, callback: (result: LinkRead) => void) {
+	readLinkRecords(spaceId, [ recordId ], linkKey, records => {
+		if (!records) {
+			callback('retry');
+			return;
+		};
+		const source = records.find(record => record.id === recordId && record.spaceId === spaceId && !record._empty_ && !record.isDeleted && !record.isArchived);
+		callback(source && getLinks(source, linkKey).includes(targetId) ? 'present' : 'absent');
+	});
+};
+
+export function readBlackboardLink (spaceId: string, recordId: string, targetId: string, linkKey: string): Promise<LinkRead> {
+	return new Promise(resolve => readLinkValue(spaceId, recordId, targetId, linkKey, resolve));
+};
+
 /** Read independently of the view filters and use Heart's atomic list delta operation. */
-export function updateLink (params: LinkUpdate, callback: (success: boolean, linkKey?: string) => void) {
+export function updateLink (params: LinkUpdate, callback: (success: boolean, linkKey?: string, failure?: LinkFailure) => void) {
 	const { rootId, blockId, viewId, subId, recordId, targetId, add, readonly, linkKey, viewName = '' } = params;
-	const viewExists = () => !viewId || (linkKey === getBlackboardConnectionProperty(rootId, blockId, viewId) && Boolean(S.Record.getView(rootId, blockId, viewId)));
 	// Migration supplies the snapshot's space even if its cards are now filtered out.
 	const record = params.spaceId ? null : S.Detail.get(subId, recordId);
-	const spaceId = params.spaceId || record?.spaceId || S.Detail.get(rootId, rootId).spaceId;
+	const spaceId = params.spaceId || record?.spaceId || S.Detail.get(rootId, rootId)?.spaceId;
+	const canWrite = () => Boolean(viewId && linkKey === getBlackboardConnectionProperty(rootId, blockId, viewId) &&
+		canWriteBlackboardView({ ...params, spaceId }) && (params.isCurrent?.() ?? true));
 	const lock = JSON.stringify([ spaceId, recordId ]);
-	const fail = (message: string) => {
+	const fail = (message: string, failure: LinkFailure) => {
 		if (!params.silent) Preview.toastShow({ text: message });
-		callback(false);
+		callback(false, undefined, failure);
 	};
 	if (!isBlackboardLinkKey(linkKey) || linkKey === BLACKBOARD_LINK_KEY) {
-		fail(translate('blockDataviewBlackboardLinkInvalidProperty'));
+		fail(translate('blockDataviewBlackboardLinkInvalidProperty'), 'invalid');
 		return;
 	};
-	if (!spaceId || readonly || !viewExists() || !U.Space.canMyParticipantWrite(spaceId) || (!params.spaceId && !canUpdateLinks(readonly, record)) || !recordId || !targetId || recordId == targetId) {
-		fail(translate('blockDataviewBlackboardLinkPermission'));
+	if (!recordId || !targetId || recordId == targetId) {
+		fail(translate('blockDataviewBlackboardLinkPermission'), 'invalid');
+		return;
+	};
+	if (!canWrite() || (!params.spaceId && !canUpdateLinks(readonly, record))) {
+		fail(translate('blockDataviewBlackboardLinkPermission'), 'retry');
 		return;
 	};
 	if (pending.has(lock)) {
-		fail(translate('blockDataviewBlackboardLinkBusy'));
+		fail(translate('blockDataviewBlackboardLinkBusy'), 'retry');
 		return;
 	};
 	pending.add(lock);
-	const finish = (success: boolean, message?: string) => {
+	const finish = (success: boolean, message?: string, failure: LinkFailure = 'invalid') => {
 		pending.delete(lock);
 		if (success) callback(true, linkKey);
-		else fail(message || translate('blockDataviewBlackboardLinkError'));
+		else fail(message || translate('blockDataviewBlackboardLinkError'), failure);
 	};
-	const read = (checkTarget: boolean, cb: (source: any, target: any) => void) => {
-		const ids = checkTarget ? [ recordId, targetId ] : [ recordId ];
-		const keys = Array.from(new Set([ ...J.Relation.default, linkKey ]));
-		C.ObjectSearch(spaceId, [ { relationKey: 'id', condition: I.FilterCondition.In, value: ids } ], [], keys, '', 0, ids.length, message => {
-			const source = message.records?.find(r => r.id == recordId);
-			const target = message.records?.find(r => r.id == targetId);
-			if (message.error?.code || !source || (checkTarget && !target)) {
-				finish(false, message.error?.description || translate('blockDataviewBlackboardLinkReadCards'));
-				return;
-			};
-			cb(source, target);
-		});
-	};
-	read(add, (source, target) => {
-		if (!viewExists() || source.spaceId !== spaceId || !canUpdateLinks(readonly, source) || (add && (target.spaceId !== spaceId || target.isDeleted || target.isArchived))) {
+	readLinkRecords(spaceId, add ? [ recordId, targetId ] : [ recordId ], linkKey, (records, error) => {
+		if (!records) {
+			finish(false, error, 'retry');
+			return;
+		};
+		const source = records.find(record => record.id === recordId);
+		const target = records.find(record => record.id === targetId);
+		if (!canWrite()) {
+			finish(false, translate('blockDataviewBlackboardLinkPermission'), 'retry');
+			return;
+		};
+		if (!source || (add && !target)) {
+			finish(false, translate('blockDataviewBlackboardLinkReadCards'));
+			return;
+		};
+		if (source.spaceId !== spaceId || !canUpdateLinks(readonly, source) || (add && (target.spaceId !== spaceId || target._empty_ || target.isDeleted || target.isArchived))) {
 			finish(false, translate('blockDataviewBlackboardLinkPermission'));
 			return;
 		};
-		ensureLinkRelation(spaceId, linkKey, viewName, add, viewExists, (relation, error) => {
-			if (!relation || !viewExists()) {
-				finish(false, error);
+		ensureLinkRelation(spaceId, linkKey, viewName, add, canWrite, (relation, error, failure) => {
+			if (!canWrite()) {
+				finish(false, translate('blockDataviewBlackboardLinkPermission'), 'retry');
+				return;
+			};
+			if (!relation) {
+				finish(false, error, failure);
 				return;
 			};
 			const operation = linkOperation(linkKey, getLinks(source, linkKey), recordId, targetId, add);
@@ -190,18 +243,20 @@ export function updateLink (params: LinkUpdate, callback: (success: boolean, lin
 				finish(false);
 				return;
 			};
+			if (params.beforeWrite && !params.beforeWrite()) {
+				finish(false, translate('blockDataviewBlackboardLinkPermission'), 'retry');
+				return;
+			};
 			if (!Object.keys(operation).length) {
 				finish(true);
 				return;
 			};
 			C.ObjectListModifyDetailValues([ recordId ], [ operation ], message => {
-				if (message.error?.code) {
-					finish(false, message.error.description);
-					return;
-				};
-				read(false, latest => {
-					const values = getLinks(latest, linkKey);
-					finish(values.includes(targetId) == add, translate('blockDataviewBlackboardLinkConflict'));
+				// An RPC failure can arrive after the delta has been applied. Read
+				// back without issuing another write, including on transport errors.
+				readLinkValue(spaceId, recordId, targetId, linkKey, result => {
+					if (result === 'retry') finish(false, message?.error?.description || translate('blockDataviewBlackboardLinkReadCards'), 'uncertain');
+					else finish((result === 'present') === add, message?.error?.description || translate('blockDataviewBlackboardLinkConflict'));
 				});
 			});
 		});

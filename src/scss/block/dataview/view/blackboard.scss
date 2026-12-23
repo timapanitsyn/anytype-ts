@@ -15,26 +15,20 @@
 	}
 	&.isOpen .blackboardDrawerToggle { background: none; border-color: transparent; }
 	.blackboardDrawerToggle:hover { background: var(--color-shape-highlight-medium); }
-	.blackboardDrawerHead { flex-shrink: 0; padding: 8px 12px 0px; }
-	.blackboardDrawerTitle { height: 30px; display: flex; align-items: center; font-weight: 600; padding-left: 32px; margin-bottom: 10px; }
-	.blackboardDrawerTabs { display: flex; gap: 16px; border-bottom: 1px solid var(--color-shape-secondary); margin-top: 6px; }
-	.blackboardDrawerTabs button {
-		font: inherit; font-weight: 500; background: none; color: var(--color-text-secondary); border: 0;
-		border-bottom: 1px solid transparent; padding: 7px 0px 8px; margin-bottom: -1px; cursor: pointer;
-	}
-	.blackboardDrawerTabs button[aria-pressed='true'] { color: var(--color-text-primary); border-bottom-color: var(--color-text-primary); }
+	.blackboardDrawerHead { flex-shrink: 0; display: flex; align-items: center; gap: 4px; height: 46px; padding: 8px 8px 8px 44px; border-bottom: 1px solid var(--color-shape-secondary); }
+	.blackboardDrawerTitle { font-weight: 600; min-width: 0; flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.blackboardDrawerHead .filter { min-width: 0; flex: 1 1 104px; }
+	.blackboardDrawerHead .filter .inner, .blackboardDrawerHead .filterInputWrap { min-width: 0; }
+	.blackboardDrawerSearchToggle { flex: 0 0 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--color-icon); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+	.blackboardDrawerSearchToggle:hover, .blackboardDrawerSearchToggle[aria-expanded='true'] { background: var(--color-shape-highlight-medium); }
 	.blackboardDrawerListHost { flex: 1 1 auto; min-height: 0; overflow: hidden; margin: 4px 0px 6px; }
 	.blackboardDrawerList { overscroll-behavior: contain; outline: none; }
 	.blackboardDrawerRow { padding: 0px 8px; }
 	.blackboardDrawerRow.isCardRow { padding: 4px 8px; }
 	.blackboardDrawerItem { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0px 5px 0px 8px; border-radius: 6px; }
 	.blackboardDrawerItem.isDraggable { cursor: grab; }
-	.blackboardDrawerItem.isPlaced { cursor: pointer; }
 	.blackboardDrawerItem:hover, .blackboardDrawerItem:focus-within { background: var(--color-shape-highlight-light); }
 	.blackboardDrawerItem .iconObject { flex-shrink: 0; pointer-events: none; }
-	.blackboardDrawerName { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
-	button.blackboardDrawerName { padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; height: 100%; }
-	.blackboardDrawerItem > .icon.commonTick { color: var(--color-text-secondary); margin: 0 5px; }
 	.blackboardDrawerItem.blackboardDrawerCard {
 		position: relative; display: block; height: 100%; padding: 0; border: 1px solid var(--color-shape-secondary); border-radius: 8px;
 		background: var(--dataview-card-bg, var(--color-bg-primary)); user-select: none;
@@ -74,7 +68,8 @@
 		box-shadow: 0 4px 14px rgba(0,0,0,.12); user-select: none;
 	}
 	.blackboardNode.isSelected { border-color: var(--color-control-accent); z-index: 1; }
-	.blackboardNode.isLocated { box-shadow: 0 0 0 4px var(--color-shape-highlight-medium); }
+	.blackboardNode .removeFromBlackboard { position: absolute; top: 6px; right: 6px; z-index: 4; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); }
+	.blackboardNode:has(.removeFromBlackboard) .blackboardCardName { padding-right: 24px; }
 	.blackboardGrip { position: absolute; z-index: 2; }
 	.blackboardGrip[data-direction='n'], .blackboardGrip[data-direction='s'] { left: 8px; right: 8px; height: 8px; cursor: ns-resize; }
 	.blackboardGrip[data-direction='w'], .blackboardGrip[data-direction='e'] { top: 8px; bottom: 8px; width: 8px; cursor: ew-resize; }
@@ -88,14 +83,15 @@
 		position: absolute; z-index: 3; border: 2px solid var(--color-control-accent); background: var(--color-bg-primary);
 		width: 12px; height: 12px; padding: 0; border-radius: 50%; transform: translate(-50%, -50%); cursor: crosshair;
 	}
-	.blackboardPort:hover, .blackboardPort.isTarget { background: var(--color-control-accent); box-shadow: 0 0 0 4px var(--color-shape-highlight-medium); }
+	.blackboardPort:not(:disabled):hover, .blackboardPort.isTarget { background: var(--color-control-accent); box-shadow: 0 0 0 4px var(--color-shape-highlight-medium); }
+	.blackboardPort:disabled { cursor: default; }
 	.blackboardPort[data-side='left'] { left: 0; top: 50%; }
 	.blackboardPort[data-side='top'] { left: 50%; top: 0; }
 	.blackboardPort[data-side='right'] { left: 100%; top: 50%; }
 	.blackboardPort[data-side='bottom'] { left: 50%; top: 100%; }
 	.blackboardSelection { position: absolute; pointer-events: none; border: 1px solid var(--color-control-accent); background: var(--color-shape-highlight-light); }
 	.blackboardControls {
-		position: absolute; z-index: 5; bottom: 12px; right: 28px;
+		position: absolute; z-index: 5; bottom: 12px; right: 12px;
 		max-width: calc(100% - 40px); display: flex; align-items: center; gap: 4px; padding: 4px;
 		border: 1px solid var(--color-shape-secondary); border-radius: 8px; background: var(--color-bg-primary);
 		box-shadow: 0 4px 10px rgba(0,0,0,.1); white-space: nowrap;
@@ -118,26 +114,41 @@
 		padding: 0; border: 0; background: var(--color-bg-primary); opacity: 0; transition: $transitionAllCommon;
 	}
 	.blackboardHost:hover .blackboardResize, .blackboardResize:focus-visible { opacity: 1; }
+	.blackboardHost:has(.blackboardResize) .blackboardControls { bottom: 24px; right: 24px; }
 }
 .blocks .block.blockDataview.isInline .viewContent.viewBlackboard { height: auto; }
 
 // Set, collection and type pages reserve extra padding for their scrolling tables.
 // A standalone Blackboard fills the remaining viewport and supplies its own canvas pan.
 .editorWrapper:has(.blockDataview:not(.isInline) .blackboardViewport) { padding-bottom: 0; }
-#page:has(.blockDataview:not(.isInline) .blackboardViewport) { overflow-y: hidden; scrollbar-gutter: auto; }
+#page:has(.blockDataview:not(.isInline) .blackboardViewport) { scrollbar-gutter: auto; }
 .blocks .block.blockDataview:not(.isInline):has(.blackboardViewport) { padding-bottom: 0; margin-bottom: 0; }
 
-// Keep the normal-sized wrapper in the document while raising the same canvas to
-// fill the renderer window. Native menus and popups must remain above the canvas.
-.blocks .block:has(.blackboardFullWindow),
-.blocks .block:has(.blackboardFullWindow) > .wrapContent { z-index: 30; }
-.blocks .block.blockDataview .viewContent.viewBlackboard.blackboardFullWindow,
-.blocks .block.blockDataview.isInline .viewContent.viewBlackboard.blackboardFullWindow {
-	position: fixed; inset: 0; width: auto; height: auto; z-index: 30;
-	background: var(--color-bg-primary);
-	.blackboardHost { height: 100%; width: 100%; border: 0; border-radius: 0; }
+// Expand the mounted dataview inside its page, preserving native header and sidebars.
+#page:has(.blackboardExpandedDataview) { overflow: hidden; scrollbar-gutter: auto; }
+#page:has(.blackboardExpandedDataview) .editorWrapper:has(.blackboardExpandedDataview) { visibility: hidden; }
+#page:has(.blackboardExpandedDataview) .footer { visibility: hidden; }
+.blocks .block:has(.blackboardExpandedDataview),
+.blocks .block:has(.blackboardExpandedDataview) > .wrapContent { z-index: 10; }
+.blocks .block.blockDataview .blackboardExpandedDataview {
+	position: fixed; z-index: 10;
+	left: var(--blackboard-left, 0px); top: var(--blackboard-top, 0px);
+	width: var(--blackboard-width, 0px); height: var(--blackboard-height, 0px);
+	background: var(--color-bg-primary); display: flex; flex-direction: column; overflow: auto; border-radius: 0; visibility: visible;
+	padding: 0 0 8px;
+	> .hoverArea, > .dataviewFilters { flex: 0 0 auto; }
+	> .content { flex: 1 1 auto; min-height: 160px; }
+	.blackboardViewport { width: 100% !important; height: 100% !important; margin-left: 0 !important; }
+	.viewContent.viewBlackboard { height: 100% !important; }
+	.blackboardHost { height: 100%; width: 100%; }
+	.dataviewHead { display: none; }
+	.dataviewControls { margin: 0; }
+	.dataviewControls > .sides > .side { height: auto; }
+	.dataviewControls > .sides > .side.right { position: static; opacity: 1; }
+	.dataviewControls > .sides > .side.right .collapsible { display: flex !important; width: auto !important; margin-right: 4px; }
+	.dataviewControls .icon.expandControls { display: none !important; }
+	.dataviewControls .views .icon.plus { opacity: 1; }
 }
-body:has(.blackboardFullWindow) .menus .menuWrap:not(.fromPopup):not(.fromOnboarding):not(.visibleDimmer) { z-index: 51; }
 
 html.themeDark .blocks .block.blockDataview .blackboardCanvas {
 	background-color: color-mix(in srgb, var(--color-bg-primary) 55%, #000);

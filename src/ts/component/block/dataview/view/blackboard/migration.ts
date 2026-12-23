@@ -1,8 +1,8 @@
-import { BLACKBOARD_LINK_KEY, getLinks, isBlackboardLinkKey, readLegacyLinkRelation, updateLink } from './links';
+import { BLACKBOARD_LINK_KEY, canWriteBlackboardView, getBlackboardConnectionProperty, getLinks, isBlackboardLinkKey, LinkFailure, readBlackboardLink, readLegacyLinkRelation, updateLink } from './links';
 import { edgeKey, Route, SIDES } from './geometry';
 import type { BlackboardState } from './model';
 
-export type BlackboardMigrationStatus = 'snapshot' | 'pending' | 'done' | 'blocked';
+export type BlackboardMigrationStatus = 'snapshot' | 'pending' | 'retry' | 'done' | 'blocked';
 
 interface MigrationEdge {
 	from: string;
@@ -44,6 +44,7 @@ const writeLocal = (key: string, value: any) => localStorage.setItem(key, JSON.s
 
 const active = new Map<string, Promise<void>>();
 const blocked = new Set<string>();
+const retry = new Set<string>();
 const initialProgress = (): MigrationProgress => ({ index: 0, phase: 'pending', skipped: 0 });
 
 function readProgress (key: string): MigrationProgress | null {
@@ -62,7 +63,7 @@ export function getBlackboardMigrationStatus (key: string): BlackboardMigrationS
 	try {
 		const progress = readProgress(key);
 		if (progress?.phase === 'done') return 'done';
-		if (localStorage.getItem(snapshotKey(key)) !== null) return 'pending';
+		if (localStorage.getItem(snapshotKey(key)) !== null) return retry.has(key) ? 'retry' : 'pending';
 		if (progress) return 'blocked';
 		const legacyMode = readLocal(key + ':connections');
 		if (legacyMode === 'board') return 'done';
@@ -99,15 +100,34 @@ function readSnapshot (key: string): MigrationEdge[] {
 	return snapshot;
 };
 
+/** Recheck storage on an explicit retry. Keep an invalid snapshot intact. */
+export function retryBlackboardMigration (key: string): BlackboardMigrationStatus {
+	try {
+		const progress = readProgress(key);
+		if (localStorage.getItem(snapshotKey(key)) !== null) {
+			const snapshot = readSnapshot(key);
+			if (progress && progress.index > snapshot.length) return 'blocked';
+		};
+		blocked.delete(key);
+		retry.delete(key);
+		return getBlackboardMigrationStatus(key);
+	} catch {
+		return 'blocked';
+	};
+};
+
 async function runMigration (params: MigrationParams) {
 	const { preferenceKey: key, linkKey, readonly, isCurrent, onChange, onRoute } = params;
-	if (readonly || !params.spaceId || !isCurrent()) return;
+	const canWrite = () => isCurrent() && canWriteBlackboardView(params);
+	if (!canWrite()) return;
 
 	const status = getBlackboardMigrationStatus(key);
 	if (status === 'done' || status === 'blocked') return;
-	if (!isBlackboardLinkKey(linkKey) || linkKey === BLACKBOARD_LINK_KEY) return;
+	if (!isBlackboardLinkKey(linkKey) || linkKey === BLACKBOARD_LINK_KEY ||
+		linkKey !== getBlackboardConnectionProperty(params.rootId, params.blockId, params.viewId)) return;
 
 	try {
+		retry.delete(key);
 		if (status === 'snapshot') {
 			writeLocal(snapshotKey(key), getSnapshot(params));
 			onChange();
@@ -123,29 +143,59 @@ async function runMigration (params: MigrationParams) {
 
 		if (!storedProgress && snapshot.length) {
 			const valid = await readLegacyLinkRelation(params.spaceId);
-			if (!isCurrent()) return;
-			save(valid ? progress : { index: snapshot.length, skipped: snapshot.length, phase: 'pending' });
+			if (!canWrite()) return;
+			if (valid === 'retry') {
+				retry.add(key);
+				return;
+			};
+			save(valid === 'valid' ? progress : { index: snapshot.length, skipped: snapshot.length, phase: 'pending' });
 		};
 
-		while (progress.index < snapshot.length && isCurrent()) {
+		while (progress.index < snapshot.length && canWrite()) {
 			const edge = snapshot[progress.index];
+			if (progress.phase === 'attempted') {
+				// A persisted v19 attempt can represent a write that happened
+				// before the previous window closed. Inspect its current value only.
+				const result = await readBlackboardLink(params.spaceId, edge.from, edge.to, linkKey);
+				if (result === 'retry') {
+					retry.add(key);
+					return;
+				};
+				if (result === 'present') save({ ...progress, phase: 'copied' });
+			};
 			if (progress.phase === 'pending') {
-				// An RPC may have applied before a window closes or a response fails.
-				// Persist the attempt first and never replay an uncertain write.
-				save({ ...progress, phase: 'attempted' });
-				const success = await new Promise<boolean>(resolve => updateLink({
+				let storageError: unknown;
+				const result = await new Promise<LinkFailure | 'copied'>(resolve => updateLink({
 					spaceId: params.spaceId, rootId: params.rootId, blockId: params.blockId, viewId: params.viewId, subId: params.subId,
 					recordId: edge.from, targetId: edge.to, add: true, readonly, linkKey, viewName: params.viewName, silent: true,
-				}, resolve));
-				if (success) save({ ...progress, phase: 'copied' });
+					isCurrent: canWrite,
+					beforeWrite: () => {
+						try {
+							// Record an edge attempt before the native RPC or accepting
+							// an existing edge as already copied.
+							// Preflight failures leave the edge pending and retryable.
+							save({ ...progress, phase: 'attempted' });
+							return true;
+						} catch (error) {
+							storageError = error;
+							return false;
+						};
+					},
+				}, (success, _, failure) => resolve(success ? 'copied' : failure ?? 'uncertain')));
+				if (storageError) throw storageError;
+				if (result === 'copied') save({ ...progress, phase: 'copied' });
+				if (result === 'retry' || result === 'uncertain') {
+					retry.add(key);
+					return;
+				};
 			};
-			if (progress.phase === 'copied' && !isCurrent()) return;
+			if (!canWrite()) return;
 
 			const copied = progress.phase === 'copied';
 			if (copied && edge.route) onRoute(edge.from, edge.to, edge.route);
 			save({ index: progress.index + 1, phase: 'pending', skipped: progress.skipped + Number(!copied) });
 		};
-		if (progress.index !== snapshot.length || !isCurrent()) return;
+		if (progress.index !== snapshot.length || !canWrite()) return;
 
 		save({ ...progress, phase: 'done' });
 		localStorage.removeItem(snapshotKey(key));

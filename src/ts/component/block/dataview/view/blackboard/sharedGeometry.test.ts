@@ -26,7 +26,7 @@ function setup (existing: any = relation) {
 				else Object.assign(subscribed.get(item.id), item.details);
 			},
 		},
-		Block: { isAllowed: (restrictions: number[], flags: number[]) => !flags.some(flag => (restrictions || []).includes(flag)) },
+		Block: { checkFlags: () => true, isAllowed: (restrictions: number[], flags: number[]) => !flags.some(flag => (restrictions || []).includes(flag)) },
 	});
 	vi.stubGlobal('U', { Space: { canMyParticipantWrite: () => true }, Subscription: { spaceSubId: () => 'relations' } });
 	vi.stubGlobal('J', { Relation: { default: [ 'id', 'spaceId', 'restrictions' ], relation: [ 'id', 'relationKey' ] }, Constant: { subId: { relation: 'relation' } } });
@@ -67,6 +67,21 @@ describe('Blackboard shared card geometry', () => {
 		for (const override of [ { relationFormat: I.RelationType.ShortText }, { layout: I.ObjectLayout.Page }, { relationMaxCount: 1 }, { spaceId: 'other' }, { isArchived: true }, { relationReadonlyValue: true }, { relationKey: 'other' }, { relationFormatObjectTypes: [ 'type' ] } ]) {
 			expect(isBlackboardGeometryRelation({ ...relation, ...override }, 'space', geometryKey)).toBe(false);
 		};
+	});
+
+	it('rejects a stale drag when the card was remotely unplaced or resized', async () => {
+		const { records, write } = setup();
+		const move = { ...rect, x: 500 };
+		records.get('a')[geometryKey] = encode(null);
+		expect(await updateBlackboardGeometry({ ...params, patch: { position: move, expectedPosition: rect } })).toBe(false);
+		expect(readBlackboardGeometry(records.get('a'), geometryKey)?.position).toBeNull();
+		const resized = { ...rect, width: 400 };
+		records.get('a')[geometryKey] = encode(resized);
+		expect(await updateBlackboardGeometry({ ...params, patch: { position: move, expectedPosition: rect } })).toBe(false);
+		expect(readBlackboardGeometry(records.get('a'), geometryKey)?.position).toEqual(resized);
+		expect(write).not.toHaveBeenCalled();
+		expect(await updateBlackboardGeometry({ ...params, patch: { position: { ...resized, x: 500 }, expectedPosition: resized } })).toBe(true);
+		expect(readBlackboardGeometry(records.get('a'), geometryKey)?.position).toEqual({ ...resized, x: 500 });
 	});
 	it('reads positions and only valid outgoing routes and recognizes explicit null', () => {
 		const record = { id: 'a', [geometryKey]: encode(rect, { [firstRoute]: { from: 'left', to: 'right' } }) };

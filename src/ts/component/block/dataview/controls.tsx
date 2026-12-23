@@ -524,7 +524,7 @@ const Controls = forwardRef<ControlsRefProps, Props>((props, ref) => {
 
 		let rightWidth = sideRight?.offsetWidth ?? 0;
 
-		if (isInline && sideRight) {
+		if (isInline && sideRight && !node.closest('.blackboardExpandedDataview')) {
 			const collapsible = U.Dom.select('.collapsible', sideRight);
 			rightWidth -= collapsible?.offsetWidth ?? 0;
 		};

@@ -1791,6 +1791,7 @@ const BlockDataview = forwardRef<I.BlockRef, Props>((props, ref) => {
 		onSourceSelect,
 		onSourceTypeSelect,
 		onViewSettings: () => controlsRef.current?.onViewSettings?.(),
+		onBlackboardResize: () => controlsRef.current?.resize?.(),
 		getSearchIds: () => searchIds,
 		canCellEdit,
 		onEditModeClick,

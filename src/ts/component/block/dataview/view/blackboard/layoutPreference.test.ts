@@ -3,8 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Storage from 'Lib/storage';
 import GraphLayout from '../graphLayout';
-import { getBlackboardPreferenceKey, isBlackboardEnabled, setBlackboardEnabled, getBlackboardColorRelationKey, setBlackboardColorRelationKey, useBlackboardColorRelationKey, getSharedBlackboardMode, publishBlackboardMode } from './layoutPreference';
+import { getBlackboardPreferenceKey, isBlackboardEnabled, setBlackboardEnabled, getBlackboardColorRelationKey, setBlackboardColorRelationKey, useBlackboardColorRelationKey, getSharedBlackboardMode, hasCurrentBlackboardMode, canPublishBlackboardMode, publishBlackboardMode } from './layoutPreference';
 import { readBlackboard, writeBlackboard } from './model';
+import { getBlackboardLayoutProperty } from './sharedMode';
+import * as I from 'Interface';
 
 vi.mock('Lib/storage', () => ({ default: { get: vi.fn(), set: vi.fn(), getAccountId: vi.fn() } }));
 vi.mock('../graph', () => ({ default: React.forwardRef(() => React.createElement('span', null, 'Graph')) }));
@@ -13,6 +15,44 @@ vi.mock('./view', () => ({ default: React.forwardRef(() => React.createElement('
 describe('Blackboard layout preference', () => {
 	const data = new Map<string, any>();
 	const commonMock = { space: 'space' };
+	const property = (viewId: string) => getBlackboardLayoutProperty('root', 'block', viewId);
+	const marker = (viewId: string, enabled: boolean) => JSON.stringify([ 1, 'root', 'block', viewId, enabled ]);
+	function setupShared (canWrite = true) {
+		const root: Record<string, any> = { id: 'root', spaceId: 'space', restrictions: [], native: 'keep' };
+		const cached = { ...root };
+		const block = { fields: { native: 'keep' } };
+		const relations = new Map<string, any>();
+		const update = vi.fn((_subId, item) => {
+			if (item.id === 'root') Object.assign(cached, item.details);
+		});
+		vi.stubGlobal('S', {
+			Common: commonMock,
+			Block: { getLeaf: () => block, checkFlags: () => true, isAllowed: () => true },
+			Record: { getView: (_rootId, _blockId, viewId) => ({ id: viewId }) },
+			Detail: { get: () => cached, getRaw: () => cached, update },
+		});
+		vi.stubGlobal('U', { Space: { canMyParticipantWrite: () => canWrite }, Subscription: { spaceSubId: () => 'relation-sub' } });
+		vi.stubGlobal('J', { Relation: { relation: [ 'id', 'relationKey' ], default: [ 'id', 'spaceId', 'restrictions' ] }, Constant: { subId: { relation: 'relation' } } });
+		vi.stubGlobal('Relation', { getArrayValue: value => value ? [ value ].flat() : [] });
+		const search = vi.fn((...args) => {
+			const filter = args[1][0];
+			const result = filter.relationKey === 'id' ? (filter.value === root.id ? [{ ...root }] : []) :
+				relations.has(filter.value) ? [ relations.get(filter.value) ] : [];
+			args.slice(-1)[0]({ error: { code: 0 }, records: result });
+		});
+		const create = vi.fn((details, spaceId, callback) => {
+			const relation = { ...details, id: details.relationKey, spaceId, layout: I.ObjectLayout.Relation };
+			relations.set(details.relationKey, relation);
+			callback({ error: { code: 0 }, details: relation });
+		});
+		const write = vi.fn((ids, details, callback) => {
+			if (ids[0] === root.id) root[details[0].key] = details[0].value;
+			callback({ error: { code: 0 } });
+		});
+		const blockWrite = vi.fn();
+		vi.stubGlobal('C', { ObjectSearch: search, ObjectCreateRelation: create, ObjectListSetDetails: write, BlockSetFields: blockWrite });
+		return { root, cached, block, relations, update, search, create, write, blockWrite };
+	};
 	beforeEach(() => {
 		data.clear();
 		commonMock.space = 'space';
@@ -49,16 +89,17 @@ describe('Blackboard layout preference', () => {
 		expect(render()).toBe('<span>Graph</span>');
 	});
 
-	it('publishes the shared view marker while preserving native fields and other view markers', async () => {
+	it('publishes independent root properties for each view without block-wide field writes', async () => {
 		const key = getBlackboardPreferenceKey('root', 'block', 'view');
 		const other = getBlackboardPreferenceKey('root', 'block', 'other');
-		const block = { fields: { native: 'keep' } };
-		vi.stubGlobal('S', { Common: commonMock, Block: { getLeaf: () => block, checkFlags: () => true }, Record: { getView: () => ({ id: 'view' }) } });
-		vi.stubGlobal('U', { Space: { canMyParticipantWrite: () => true } });
-		const write = vi.fn((_root, _block, fields, cb) => { block.fields = fields; cb({ error: { code: 0 } }); });
-		vi.stubGlobal('C', { BlockSetFields: write });
-		await Promise.all([ publishBlackboardMode(key, true), publishBlackboardMode(other, true) ]);
+		const { root, block, write, blockWrite, update } = setupShared();
+		expect(await Promise.all([ publishBlackboardMode(key, true), publishBlackboardMode(other, true) ])).toEqual([ true, true ]);
 		expect(block.fields.native).toBe('keep');
+		expect(root.native).toBe('keep');
+		expect(blockWrite).not.toHaveBeenCalled();
+		expect(write).toHaveBeenCalledWith([ 'root' ], [{ key: property('view'), value: marker('view', true) }], expect.any(Function));
+		expect(write).toHaveBeenCalledWith([ 'root' ], [{ key: property('other'), value: marker('other', true) }], expect.any(Function));
+		expect(update).toHaveBeenCalledWith('root', { id: 'root', details: { [property('view')]: marker('view', true) } }, false);
 		expect(getSharedBlackboardMode(key)).toBe('enabled');
 		expect(getSharedBlackboardMode(other)).toBe('enabled');
 		// Different local account, same synchronized dataview.
@@ -70,14 +111,52 @@ describe('Blackboard layout preference', () => {
 	});
 
 	it('does not publish a view marker without write access', async () => {
-		const block = { fields: {} };
 		const key = getBlackboardPreferenceKey('root', 'block', 'view');
-		vi.stubGlobal('S', { Common: commonMock, Block: { getLeaf: () => block, checkFlags: () => true }, Record: { getView: () => ({ id: 'view' }) } });
-		vi.stubGlobal('U', { Space: { canMyParticipantWrite: () => false } });
-		const write = vi.fn();
-		vi.stubGlobal('C', { BlockSetFields: write });
+		const { write, create } = setupShared(false);
 		expect(await publishBlackboardMode(key, true)).toBe(false);
 		expect(write).not.toHaveBeenCalled();
+		expect(create).not.toHaveBeenCalled();
+	});
+
+	it('reads an old block marker, upgrades it explicitly, and prefers the current root marker', async () => {
+		const key = getBlackboardPreferenceKey('root', 'block', 'view');
+		const { block, root, blockWrite } = setupShared();
+		block.fields['blackboardLayout:view'] = marker('view', true);
+		expect(getSharedBlackboardMode(key)).toBe('enabled');
+		expect(hasCurrentBlackboardMode(key)).toBe(false);
+		expect(canPublishBlackboardMode(key)).toBe(true);
+		expect(await publishBlackboardMode(key, true, true)).toBe(true);
+		expect(hasCurrentBlackboardMode(key)).toBe(true);
+		expect(await publishBlackboardMode(key, false)).toBe(true);
+		expect(root[property('view')]).toBe(marker('view', false));
+		expect(getSharedBlackboardMode(key)).toBe('disabled');
+		expect(block.fields['blackboardLayout:view']).toBe(marker('view', true));
+		expect(blockWrite).not.toHaveBeenCalled();
+	});
+
+	it('never overwrites a current mode when upgrading a stale legacy marker', async () => {
+		const key = getBlackboardPreferenceKey('root', 'block', 'view');
+		const { root, write } = setupShared();
+		root[property('view')] = marker('view', false);
+		expect(await publishBlackboardMode(key, true, true)).toBe(true);
+		expect(write).not.toHaveBeenCalled();
+		expect(getSharedBlackboardMode(key)).toBe('disabled');
+	});
+
+	it('rejects malformed or inactive metadata and unconfirmed native readback', async () => {
+		const key = getBlackboardPreferenceKey('root', 'block', 'view');
+		const { root, relations, create, write } = setupShared();
+		root[property('view')] = 'malformed';
+		expect(await publishBlackboardMode(key, true)).toBe(false);
+		expect(create).not.toHaveBeenCalled();
+		delete root[property('view')];
+		relations.set(property('view'), { id: 'archived', isArchived: true });
+		expect(await publishBlackboardMode(key, true)).toBe(false);
+		expect(create).not.toHaveBeenCalled();
+		relations.clear();
+		write.mockImplementationOnce((_ids, _details, callback) => callback({ error: { code: 0 } }));
+		expect(await publishBlackboardMode(key, true)).toBe(false);
+		expect(getSharedBlackboardMode(key)).toBe('');
 	});
 
 	it('persists and publishes per-view card color changes independently of canvas edits', () => {

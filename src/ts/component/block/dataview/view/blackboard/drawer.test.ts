@@ -22,6 +22,7 @@ vi.mock('react-virtualized', async importOriginal => ({
 
 const records = Array.from({ length: 10_000 }, (_, index) => ({
 	id: `object-${index}`,
+	spaceId: 'space',
 	name: index < 2 ? 'Same name' : `Object ${index}`,
 }));
 const placed = new Set([ 'object-0', 'object-3' ]);
@@ -33,6 +34,7 @@ const cardProps = {
 describe('Blackboard object drawer', () => {
 	beforeEach(() => {
 		vi.stubGlobal('U', {
+			Space: { canMyParticipantWrite: () => true },
 			Object: { name: record => record.name || 'Untitled' },
 			String: { sprintf: (template, name) => `${template} ${name}` },
 		});
@@ -41,13 +43,13 @@ describe('Blackboard object drawer', () => {
 			cellId: (prefix, key, recordId) => [ prefix, key, recordId ].join('-'),
 			getOptions: () => [ { color: 'blue' } ],
 		});
-		vi.stubGlobal('S', { Record: { getRelationByKey: key => ({ id: key, format: I.RelationType.Select }) } });
+		vi.stubGlobal('S', { Block: { isAllowed: () => true }, Record: { getRelationByKey: key => ({ id: key, format: I.RelationType.Select }) } });
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
 	it('virtualizes a 10,000-object drawer with the existing List component', () => {
 		const markup = renderToStaticMarkup(React.createElement(BlackboardDrawer, {
-			records, placedIds: placed, cardProps, colorRelationKey: '', onLocate: vi.fn(),
+			records, placedIds: placed, cardProps, colorRelationKey: '',
 		}));
 		const visible = markup.match(/data-record-id=/g) || [];
 		expect(visible.length).toBeGreaterThan(0);
@@ -59,13 +61,24 @@ describe('Blackboard object drawer', () => {
 		expect(markup).toContain('draggable="true"');
 		expect(markup).toContain('blackboardDrawerCard');
 		expect(markup).not.toContain('blackboardNode');
+		expect(markup).toContain('blockDataviewBlackboardDrawerTitle');
+		expect(markup).toContain('blackboardDrawerSearchToggle');
+		expect(markup).not.toContain('blackboardDrawerTabs');
+	});
+
+	it('does not make unplaced read-only objects draggable', () => {
+		const markup = renderToStaticMarkup(React.createElement(BlackboardDrawer, {
+			records: [{ ...records[1], isReadonly: true }], placedIds: placed, cardProps, colorRelationKey: '',
+		}));
+		expect(markup).toContain('draggable="false"');
+		expect(markup).not.toContain('isDraggable');
 	});
 
 	it('uses the canvas card, shared color and separate read-only cell anchors in the configured property order', () => {
 		const record = records[1];
 		const props = { ...cardProps, relationKeys: [ 'status', 'description' ] };
 		const markup = renderToStaticMarkup(React.createElement(BlackboardDrawer, {
-			records: [ record ], placedIds: placed, cardProps: props, colorRelationKey: 'status', onLocate: vi.fn(),
+			records: [ record ], placedIds: placed, cardProps: props, colorRelationKey: 'status',
 		}));
 		const canvas = renderToStaticMarkup(React.createElement(BlackboardCard, { ...props, record }));
 		expect(markup).toContain('cardColor-blue');
@@ -78,29 +91,26 @@ describe('Blackboard object drawer', () => {
 
 	it('matches row height to the currently available visible properties, including large property sets', () => {
 		const properties = Array.from({ length: 20 }, (_, i) => `property-${i}`);
-		vi.stubGlobal('S', { Record: { getRelationByKey: key => key === 'missing' ? undefined : ({ id: key, isHidden: key === 'hidden' }) } });
+		vi.stubGlobal('S', { Block: { isAllowed: () => true }, Record: { getRelationByKey: key => key === 'missing' ? undefined : ({ id: key, isHidden: key === 'hidden' }) } });
 		const visible = getBlackboardCardRelations([ 'name', ...properties, 'missing', 'hidden' ]);
 		expect(visible).toEqual(properties);
 		expect(blackboardDrawerCardRowHeight(visible.length)).toBe(550);
 		expect(blackboardDrawerCardRowHeight(0)).toBe(46);
 		const markup = renderToStaticMarkup(React.createElement(BlackboardDrawer, {
-			records: [ records[1] ], placedIds: placed, cardProps: { ...cardProps, relationKeys: visible }, colorRelationKey: '', onLocate: vi.fn(),
+			records: [ records[1] ], placedIds: placed, cardProps: { ...cardProps, relationKeys: visible }, colorRelationKey: '',
 		}));
 		expect(markup).toContain('height:550px');
 		expect(markup.match(/data-relation=/g)).toHaveLength(20);
 	});
 
-	it('both tabs respect the records already filtered by the active dataview subscription', () => {
+	it('unplaced cards respect the records already filtered by the active dataview subscription', () => {
 		const filtered = records.filter(record => [ 'object-0', 'object-1' ].includes(record.id));
-		expect(selectBlackboardDrawerRecords(filtered, placed, 'all', '').map(record => record.id)).toEqual([ 'object-0', 'object-1' ]);
-		expect(selectBlackboardDrawerRecords(filtered, placed, 'unplaced', '').map(record => record.id)).toEqual([ 'object-1' ]);
+		expect(selectBlackboardDrawerRecords(filtered, placed, '').map(record => record.id)).toEqual([ 'object-1' ]);
 	});
 
 	it('filtering by name keeps equal-name records distinct and respects placement by ID', () => {
-		expect(selectBlackboardDrawerRecords(records, placed, 'unplaced', '')).toHaveLength(9998);
-		expect(selectBlackboardDrawerRecords(records, placed, 'all', '')).toHaveLength(10000);
-		expect(selectBlackboardDrawerRecords(records, placed, 'unplaced', ' SAME NAME ').map(record => record.id)).toEqual([ 'object-1' ]);
-		expect(selectBlackboardDrawerRecords(records, placed, 'all', 'same name').map(record => record.id)).toEqual([ 'object-0', 'object-1' ]);
-		expect(selectBlackboardDrawerRecords(records, placed, 'all', 'object 9999').map(record => record.id)).toEqual([ 'object-9999' ]);
+		expect(selectBlackboardDrawerRecords(records, placed, '')).toHaveLength(9998);
+		expect(selectBlackboardDrawerRecords(records, placed, ' SAME NAME ').map(record => record.id)).toEqual([ 'object-1' ]);
+		expect(selectBlackboardDrawerRecords(records, placed, 'object 9999').map(record => record.id)).toEqual([ 'object-9999' ]);
 	});
 });

@@ -1,7 +1,7 @@
 import * as I from 'Interface';
 import type { BlackboardPoint } from './model';
-import { Route, SIDES, MIN_WIDTH, MIN_CARD_HEIGHT, edgeKey } from './geometry';
-import { canUpdateLinks, getBlackboardConnectionProperty } from './links';
+import { Route, SIDES, MIN_WIDTH, MIN_CARD_HEIGHT, edgeKey, cardRect } from './geometry';
+import { canUpdateLinks, canWriteBlackboardView, getBlackboardConnectionProperty } from './links';
 
 const PREFIX = 'blackboardGeometryBoard';
 
@@ -36,7 +36,15 @@ export interface BlackboardGeometry {
 
 export interface BlackboardGeometryPatch {
 	position?: BlackboardPoint | null;
+	expectedPosition?: BlackboardPoint | null;
 	routes?: Record<string, Route | null>;
+};
+
+export function sameBlackboardPosition (a: BlackboardPoint | null | undefined, b: BlackboardPoint | null | undefined): boolean {
+	if (!a || !b) return !a && !b;
+	const first = cardRect(a);
+	const second = cardRect(b);
+	return first.x === second.x && first.y === second.y && first.width === second.width && first.height === second.height;
 };
 
 const isMap = (value: any): boolean => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -149,6 +157,21 @@ function lookup (spaceId: string, key: string, value: string, keys: string[]): P
 
 const relationTasks = new Map<string, Promise<any>>();
 const cardTasks = new Map<string, Promise<boolean>>();
+const MAX_ACTIVE_WRITES = 8;
+const waitingWrites: (() => void)[] = [];
+let activeWrites = 0;
+
+async function limitGeometryWrites (run: () => Promise<boolean>): Promise<boolean> {
+	if (activeWrites >= MAX_ACTIVE_WRITES) await new Promise<void>(resolve => waitingWrites.push(resolve));
+	else activeWrites++;
+	try {
+		return await run();
+	} finally {
+		const next = waitingWrites.shift();
+		if (next) next();
+		else activeWrites--;
+	};
+};
 
 async function ensureRelation (spaceId: string, key: string, viewName = '', canWrite: () => boolean): Promise<any> {
 	const lock = JSON.stringify([ spaceId, key ]);
@@ -180,11 +203,11 @@ async function ensureRelation (spaceId: string, key: string, viewName = '', canW
 	};
 };
 
-function viewExists (params: GeometryUpdate): boolean {
+function viewExists (params: GeometryUpdate, spaceId: string): boolean {
 	if (!params.blockId && !params.viewId) return true;
 	return Boolean(params.blockId && params.viewId &&
 		params.geometryKey === getBlackboardGeometryProperty(params.rootId, params.blockId, params.viewId) &&
-		S.Record.getView(params.rootId, params.blockId, params.viewId));
+		canWriteBlackboardView({ ...params, blockId: params.blockId, spaceId }));
 };
 
 async function applyUpdate (params: GeometryUpdate, spaceId: string): Promise<boolean> {
@@ -196,7 +219,7 @@ async function applyUpdate (params: GeometryUpdate, spaceId: string): Promise<bo
 	};
 	const empty: BlackboardGeometry = { version: 1, position: null, routes: {} };
 	if (!mergeGeometry(recordId, empty, patch)) return false;
-	const canWrite = () => viewExists(params) && U.Space.canMyParticipantWrite(spaceId);
+	const canWrite = () => viewExists(params, spaceId) && U.Space.canMyParticipantWrite(spaceId);
 	if (!canWrite()) return false;
 	const initial = await read();
 	if (!initial || (!absent(initial[key]) && !readBlackboardGeometry(initial, key)) || !await ensureRelation(spaceId, key, viewName, canWrite)) return false;
@@ -206,6 +229,9 @@ async function applyUpdate (params: GeometryUpdate, spaceId: string): Promise<bo
 	const current = readBlackboardGeometry(source, key);
 	if (!current && !absent(source[key])) return false;
 	if (current && onlyIfAbsent) return true;
+	// A move or removal may have happened on another device after the gesture
+	// began. Never recreate a remote tombstone or overwrite a newer rectangle.
+	if (patch.expectedPosition !== undefined && !sameBlackboardPosition(current?.position, patch.expectedPosition)) return false;
 	const next = mergeGeometry(recordId, current || empty, patch);
 	if (!next) return false;
 	const value = JSON.stringify(next);
@@ -249,12 +275,12 @@ async function withCardLock (key: string, run: () => Promise<boolean>): Promise<
 export function updateBlackboardGeometry (params: GeometryUpdate): Promise<boolean> {
 	const record = S.Detail.get(params.subId, params.recordId);
 	const spaceId = params.spaceId || record?.spaceId || S.Detail.get(params.rootId, params.rootId)?.spaceId;
-	if (!spaceId || params.readonly || !params.recordId || !isBlackboardGeometryKey(params.geometryKey) || !viewExists(params) ||
+	if (!spaceId || params.readonly || !params.recordId || !isBlackboardGeometryKey(params.geometryKey) || !viewExists(params, spaceId) ||
 		!U.Space.canMyParticipantWrite(spaceId) || (!params.spaceId && !canUpdateLinks(params.readonly, record))) return Promise.resolve(false);
 	if (params.patch.position === undefined && !Object.keys(params.patch.routes || {}).length) return Promise.resolve(true);
 	const lock = JSON.stringify([ spaceId, params.recordId ]);
 	const previous = cardTasks.get(lock) || Promise.resolve(true);
-	const task = previous.then(() => withCardLock(lock, () => applyUpdate(params, spaceId))).catch(error => {
+	const task = previous.then(() => withCardLock(lock, () => limitGeometryWrites(() => applyUpdate(params, spaceId)))).catch(error => {
 		console.warn('[Blackboard] Could not update geometry', error);
 		return false;
 	});

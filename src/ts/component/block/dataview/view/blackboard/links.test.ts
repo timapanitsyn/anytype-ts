@@ -6,7 +6,7 @@ const boardKey = getBlackboardConnectionProperty('root', 'block', 'view');
 const relation = { id: 'property', spaceId: 'space', relationFormat: I.RelationType.Object, relationKey: boardKey, relationMaxCount: 0, relationFormatObjectTypes: [] };
 const source = { id: 'a', spaceId: 'space', type: 'task', [boardKey]: [ 'outside-filter' ], [BLACKBOARD_LINK_KEY]: [ 'outside-filter', 'b' ], project: [ 'existing-project' ], restrictions: [] };
 const target = { id: 'b', spaceId: 'space', type: 'customer' };
-const params = { rootId: 'root', blockId: 'block', subId: 'subscription', recordId: 'a', targetId: 'b', add: true, linkKey: boardKey };
+const params = { rootId: 'root', blockId: 'block', viewId: 'view', subId: 'subscription', recordId: 'a', targetId: 'b', add: true, linkKey: boardKey };
 
 function setup (existing: any = relation) {
 	const records = new Map<string, any>([[ 'a', { ...source } ], [ 'b', target ]]);
@@ -14,9 +14,9 @@ function setup (existing: any = relation) {
 	if (existing) stored.set(existing.relationKey, existing);
 	const toastShow = vi.fn();
 	vi.stubGlobal('S', {
-		Record: { getRelationByKey: (key: string) => stored.get(key), getRelations: () => [ ...stored.values() ], getView: () => ({ id: 'view' }) },
+		Record: { getRelationByKey: (key: string) => stored.get(key), getRelations: () => [ ...stored.values() ], getView: (_rootId: string, _blockId: string, viewId: string) => ({ id: viewId }) },
 		Detail: { get: (_subId: string, id: string) => records.get(id), update: (_subId: string, item: any) => { stored.set(item.details.relationKey, item.details); } },
-		Block: { isAllowed: (restrictions: number[], flags: number[]) => !flags.some(flag => (restrictions || []).includes(flag)) },
+		Block: { getLeaf: () => ({}), checkFlags: () => true, isAllowed: (restrictions: number[], flags: number[]) => !flags.some(flag => (restrictions || []).includes(flag)) },
 	});
 	vi.stubGlobal('U', { Space: { canMyParticipantWrite: () => true }, Subscription: { spaceSubId: () => 'relation-space' } });
 	vi.stubGlobal('J', { Relation: { default: [ 'id', 'type', 'spaceId' ], relation: [ 'id', 'relationKey' ] }, Constant: { subId: { relation: 'relation' } } });
@@ -118,10 +118,10 @@ describe('Blackboard relation links', () => {
 		expect(getBlackboardLinkKey('space', boardTwo)).toBe('');
 		expect(create).not.toHaveBeenCalled();
 		const callback = vi.fn();
-		updateLink({ ...params, linkKey: boardOne, viewName: 'Tasks' }, callback);
-		updateLink({ ...params, linkKey: boardTwo, viewName: 'Tasks' }, callback);
+		updateLink({ ...params, viewId: 'view-one', linkKey: boardOne, viewName: 'Tasks' }, callback);
+		updateLink({ ...params, viewId: 'view-two', linkKey: boardTwo, viewName: 'Tasks' }, callback);
 		updateLink({ ...params, linkKey: shared }, callback);
-	expect(callback).toHaveBeenLastCalledWith(false);
+	expect(callback).toHaveBeenLastCalledWith(false, undefined, expect.any(String));
 		expect(create).toHaveBeenCalledTimes(2);
 		expect(stored.get(boardOne).name).toMatch(/^Blackboard connections · Tasks \([0-9a-f]{6}\)$/);
 		expect(stored.get(boardOne).name).not.toBe(stored.get(boardTwo).name);
@@ -131,13 +131,13 @@ describe('Blackboard relation links', () => {
 		const visible = (viewId: string) => getLinks(records.get('a'), getBlackboardLinkKey('space', getBlackboardConnectionProperty('root', 'block', viewId)));
 		expect(visible('view-one')).toEqual([ 'b' ]);
 		expect(records.get('a')[shared]).toEqual([ 'outside-filter', 'b' ]);
-		updateLink({ ...params, linkKey: boardOne, add: false }, callback);
+		updateLink({ ...params, viewId: 'view-one', linkKey: boardOne, add: false }, callback);
 		expect(modify).toHaveBeenLastCalledWith([ 'a' ], [ { relationKey: boardOne, remove: [ 'b' ] } ], expect.any(Function));
 		expect(visible('view-one')).toEqual([]);
 		expect(visible('view-two')).toEqual([ 'b' ]);
 		expect(records.get('a')[shared]).toEqual([ 'outside-filter', 'b' ]);
 		expect(callback).toHaveBeenLastCalledWith(true, boardOne);
-		updateLink({ ...params, linkKey: boardOne, viewName: 'Renamed' }, callback);
+		updateLink({ ...params, viewId: 'view-one', linkKey: boardOne, viewName: 'Renamed' }, callback);
 		expect(create).toHaveBeenCalledTimes(2);
 		expect(stored.get(boardOne).name).toContain('Tasks');
 		expect(records.get('a').project).toEqual([ 'existing-project' ]);
@@ -150,13 +150,15 @@ describe('Blackboard relation links', () => {
 		updateLink({ ...params, add: false, linkKey: getBlackboardConnectionProperty('root', 'block', 'missing-view') }, cb);
 		expect(create).not.toHaveBeenCalled();
 		expect(modify).not.toHaveBeenCalled();
-		expect(cb.mock.calls).toEqual([ [ false ], [ false ], [ false ] ]);
+		expect(cb.mock.calls).toEqual([ [ false, undefined, 'invalid' ], [ false, undefined, 'invalid' ], [ false, undefined, 'retry' ] ]);
 	});
 	it('validates the legacy relation through an exact read without mutating it', async () => {
-		const { stored, modify, create } = setup({ ...relation, relationKey: BLACKBOARD_LINK_KEY });
-		expect(await readLegacyLinkRelation('space')).toBe(true);
+		const { stored, modify, create, search } = setup({ ...relation, relationKey: BLACKBOARD_LINK_KEY });
+		expect(await readLegacyLinkRelation('space')).toBe('valid');
+		search.mockImplementationOnce((...args) => args.slice(-1)[0]({ error: { code: 14, transport: true } }));
+		expect(await readLegacyLinkRelation('space')).toBe('retry');
 		stored.set(BLACKBOARD_LINK_KEY, { ...relation, relationKey: BLACKBOARD_LINK_KEY, relationFormat: I.RelationType.ShortText });
-		expect(await readLegacyLinkRelation('space')).toBe(false);
+		expect(await readLegacyLinkRelation('space')).toBe('invalid');
 		expect(modify).not.toHaveBeenCalled();
 		expect(create).not.toHaveBeenCalled();
 	});
@@ -171,7 +173,7 @@ describe('Blackboard relation links', () => {
 		records.get('a').isReadonly = true;
 		updateLink({ ...params, spaceId: 'space', silent: true }, callback);
 		expect(modify).toHaveBeenCalledTimes(1);
-		expect(callback).toHaveBeenLastCalledWith(false);
+		expect(callback).toHaveBeenLastCalledWith(false, undefined, expect.any(String));
 	});
 	it('reports a conflicting property definition instead of writing to it', () => {
 		const { create, modify, toastShow } = setup({ ...relation, relationFormatObjectTypes: [ 'task' ] });
@@ -180,7 +182,7 @@ describe('Blackboard relation links', () => {
 		expect(create).not.toHaveBeenCalled();
 		expect(modify).not.toHaveBeenCalled();
 		expect(toastShow).toHaveBeenCalledWith({ text: 'blockDataviewBlackboardLinkInvalidProperty' });
-		expect(callback).toHaveBeenCalledWith(false);
+		expect(callback).toHaveBeenCalledWith(false, undefined, expect.any(String));
 	});
 	it('does not create or write when source details are restricted or targets are unavailable', () => {
 		const { records, create, modify } = setup(null);
@@ -193,7 +195,7 @@ describe('Blackboard relation links', () => {
 		expect(create).not.toHaveBeenCalled();
 		expect(modify).not.toHaveBeenCalled();
 		expect(callback).toHaveBeenCalledTimes(2);
-		expect(callback).toHaveBeenLastCalledWith(false);
+		expect(callback).toHaveBeenLastCalledWith(false, undefined, expect.any(String));
 	});
 	it('refuses to recreate archived and deleted board properties', () => {
 		const { stored, create, modify } = setup({ ...relation, isArchived: true });
@@ -201,7 +203,7 @@ describe('Blackboard relation links', () => {
 		updateLink(params, callback);
 		stored.set(boardKey, { ...relation, isDeleted: true });
 		updateLink(params, callback);
-		expect(callback.mock.calls).toEqual([ [ false ], [ false ] ]);
+		expect(callback.mock.calls).toEqual([ [ false, undefined, 'invalid' ], [ false, undefined, 'invalid' ] ]);
 		expect(create).not.toHaveBeenCalled();
 		expect(modify).not.toHaveBeenCalled();
 	});
@@ -214,7 +216,66 @@ describe('Blackboard relation links', () => {
 			perform(...args);
 		});
 		updateLink({ ...params, viewId: 'view' }, callback);
-		expect(callback).toHaveBeenLastCalledWith(false);
+		expect(callback).toHaveBeenLastCalledWith(false, undefined, expect.any(String));
+		expect(create).not.toHaveBeenCalled();
+		expect(modify).not.toHaveBeenCalled();
+	});
+
+	it('distinguishes transient card and property reads from a confirmed missing card', () => {
+		const { records, search, modify } = setup();
+		const callback = vi.fn();
+		const beforeWrite = vi.fn(() => true);
+		const perform = search.getMockImplementation();
+		const failure = (...args) => args.slice(-1)[0]({ error: { code: 14, transport: true } });
+		search.mockImplementationOnce(failure);
+		updateLink({ ...params, beforeWrite }, callback);
+		expect(callback).toHaveBeenLastCalledWith(false, undefined, 'retry');
+		search.mockImplementationOnce(perform).mockImplementationOnce(failure);
+		updateLink({ ...params, beforeWrite }, callback);
+		expect(callback).toHaveBeenLastCalledWith(false, undefined, 'retry');
+		records.delete('b');
+		updateLink({ ...params, beforeWrite }, callback);
+		expect(callback).toHaveBeenLastCalledWith(false, undefined, 'invalid');
+		expect(beforeWrite).not.toHaveBeenCalled();
+		expect(modify).not.toHaveBeenCalled();
+	});
+
+	it('reads back an attempted delta after a lost response and reports uncertainty only when readback fails', () => {
+		const { search, modify } = setup();
+		const callback = vi.fn();
+		const beforeWrite = vi.fn(() => true);
+		const apply = modify.getMockImplementation();
+		modify.mockImplementationOnce((...args) => {
+			apply(...args.slice(0, -1), () => args.slice(-1)[0]({ error: { code: 14, transport: true } }));
+		});
+		updateLink({ ...params, beforeWrite }, callback);
+		expect(callback).toHaveBeenLastCalledWith(true, boardKey);
+		expect(beforeWrite).toHaveBeenCalledTimes(1);
+		modify.mockImplementationOnce((...args) => {
+			search.mockImplementationOnce((...readArgs) => readArgs.slice(-1)[0]({ error: { code: 14, transport: true } }));
+			args.slice(-1)[0]({ error: { code: 14, transport: true } });
+		});
+		updateLink({ ...params, add: false, beforeWrite }, callback);
+		expect(callback).toHaveBeenLastCalledWith(false, undefined, 'uncertain');
+		expect(beforeWrite).toHaveBeenCalledTimes(2);
+	});
+
+	it('refuses wrong view IDs and a view restricted during property preflight', () => {
+		const { search, create, modify } = setup(null);
+		const callback = vi.fn();
+		const beforeWrite = vi.fn(() => true);
+		const getView = vi.spyOn(S.Record, 'getView').mockReturnValueOnce({ id: 'other' } as I.View);
+		updateLink({ ...params, beforeWrite }, callback);
+		expect(callback).toHaveBeenLastCalledWith(false, undefined, 'retry');
+		getView.mockRestore();
+		const perform = search.getMockImplementation();
+		search.mockImplementationOnce(perform).mockImplementationOnce((...args) => {
+			vi.spyOn(S.Block, 'checkFlags').mockReturnValue(false);
+			perform(...args);
+		});
+		updateLink({ ...params, beforeWrite }, callback);
+		expect(callback).toHaveBeenLastCalledWith(false, undefined, 'retry');
+		expect(beforeWrite).not.toHaveBeenCalled();
 		expect(create).not.toHaveBeenCalled();
 		expect(modify).not.toHaveBeenCalled();
 	});

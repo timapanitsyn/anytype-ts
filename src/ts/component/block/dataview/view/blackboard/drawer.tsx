@@ -1,8 +1,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AutoSizer, List } from 'react-virtualized';
-import { Filter, Icon, IconObject } from 'Component';
+import { Filter, Icon } from 'Component';
 import { getCardColor } from 'Lib/cardColor';
 import BlackboardCard, { BlackboardCardProps, getBlackboardCardRelations } from './card';
+import { canUpdateLinks } from './links';
 
 export const blackboardObjectDragType = 'application/x-anytype-blackboard-object';
 
@@ -18,36 +19,32 @@ interface Props {
 	cardProps: Omit<BlackboardCardProps, 'record' | 'preview'>;
 	colorRelationKey: string;
 	readOnly?: boolean;
-	onLocate(id: string): void;
 	onDragStart?(id: string, event: React.DragEvent<HTMLDivElement>): void;
 	onDragEnd?(id: string, event: React.DragEvent<HTMLDivElement>): void;
 };
 
-type Tab = 'unplaced' | 'all';
-
-export const selectBlackboardDrawerRecords = (records: readonly BlackboardDrawerRecord[], placed: ReadonlySet<string>, tab: Tab, query: string) => {
+export const selectBlackboardDrawerRecords = (records: readonly BlackboardDrawerRecord[], placed: ReadonlySet<string>, query: string) => {
 	const search = query.trim().toLocaleLowerCase();
-	return records.filter(record => (tab === 'all' || !placed.has(record.id)) &&
+	return records.filter(record => !placed.has(record.id) &&
 		(!search || U.Object.name(record).toLocaleLowerCase().includes(search)));
 };
 
 // Matches the compact preview's title, padding, border, row gap and single-line properties.
 export const blackboardDrawerCardRowHeight = (relationCount: number) => 46 + (relationCount ? 4 + relationCount * 25 : 0);
 
-const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, readOnly = false, onLocate, onDragStart, onDragEnd }: Props) => {
+const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, readOnly = false, onDragStart, onDragEnd }: Props) => {
 	const [ open, setOpen ] = useState(true);
 	const [ query, setQuery ] = useState('');
-	const [ tab, setTab ] = useState<Tab>('unplaced');
+	const [ searchOpen, setSearchOpen ] = useState(false);
 	const panelId = useId();
 	const toggleRef = useRef<HTMLButtonElement>(null);
 	const panelRef = useRef<HTMLDivElement>(null);
 	const filterRef = useRef<React.ElementRef<typeof Filter>>(null);
 	const placed = open ? new Set(placedIds) : null;
 	const search = query.trim();
-	const rows = open ? selectBlackboardDrawerRecords(records, placed, tab, search) : [];
-	const previewCards = tab === 'unplaced';
-	const relationCount = previewCards ? getBlackboardCardRelations(cardProps.relationKeys).length : 0;
-	const rowHeight = previewCards ? blackboardDrawerCardRowHeight(relationCount) : 36;
+	const rows = open ? selectBlackboardDrawerRecords(records, placed, search) : [];
+	const relationCount = getBlackboardCardRelations(cardProps.relationKeys).length;
+	const rowHeight = blackboardDrawerCardRowHeight(relationCount);
 	const toggleLabel = translate(open ? 'blockDataviewBlackboardDrawerHide' : 'blockDataviewBlackboardDrawerShow');
 	const searchLabel = translate('blockDataviewBlackboardDrawerSearch');
 
@@ -56,7 +53,12 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 			panelRef.current.inert = !open;
 		};
 		filterRef.current?.getNode()?.setAttribute('aria-label', searchLabel);
-	}, [ open, searchLabel ]);
+	}, [ open, searchLabel, searchOpen ]);
+
+	const toggleSearch = () => {
+		if (searchOpen) setQuery('');
+		setSearchOpen(!searchOpen);
+	};
 
 	const close = () => {
 		setOpen(false);
@@ -65,19 +67,16 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 
 	const rowRenderer = ({ key, index, style }) => {
 		const record = rows[index];
-		const isPlaced = placed.has(record.id);
-		const draggable = !isPlaced && !readOnly;
+		const draggable = canUpdateLinks(readOnly, record);
 		const name = U.Object.name(record);
-		const actionLabel = U.String.sprintf(translate(isPlaced ? 'blockDataviewBlackboardDrawerLocate' : 'blockDataviewBlackboardDrawerPlace'), name);
-		const color = previewCards ? getCardColor(record, colorRelationKey) : '';
-		const cardClass = previewCards ? ` blackboardDrawerCard${color ? ` cardColor-${color}` : ''}` : '';
+		const color = getCardColor(record, colorRelationKey);
 
 		return (
-			<div key={key} style={style} className={`blackboardDrawerRow${previewCards ? ' isCardRow' : ''}`}>
+			<div key={key} style={style} className="blackboardDrawerRow isCardRow">
 				<div
 					key={record.id}
-					className={`blackboardDrawerItem${isPlaced ? ' isPlaced' : ''}${draggable ? ' isDraggable' : ''}${cardClass}`}
-					title={previewCards ? name : undefined}
+					className={`blackboardDrawerItem blackboardDrawerCard${draggable ? ' isDraggable' : ''}${color ? ` cardColor-${color}` : ''}`}
+					title={name}
 					draggable={draggable}
 					onDragStart={event => {
 						if (!draggable) {
@@ -89,22 +88,8 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 						onDragStart?.(record.id, event);
 					}}
 					onDragEnd={event => onDragEnd?.(record.id, event)}
-					onClick={isPlaced ? () => {
-						close();
-						onLocate(record.id);
-					} : undefined}
 				>
-					{previewCards ? <BlackboardCard {...cardProps} record={record} readonly={true} preview={true} /> : (
-						<>
-							<IconObject object={record} size={20} noClick={true} />
-							{isPlaced ? (
-								<button type="button" className="blackboardDrawerName" title={actionLabel} aria-label={actionLabel}>
-									{name}
-								</button>
-							) : <span className="blackboardDrawerName" title={name}>{name}</span>}
-							{isPlaced && <Icon name="common/tick" size={16} />}
-						</>
-					)}
+					<BlackboardCard {...cardProps} record={record} readonly={true} preview={true} />
 				</div>
 			</div>
 		);
@@ -142,25 +127,24 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 				onWheel={event => event.stopPropagation()}
 				onKeyDown={event => {
 					event.stopPropagation();
-					if (event.key === 'Escape' && !query) {
-						close();
+					if (event.key === 'Escape' && searchOpen) {
+						toggleSearch();
 					};
 				}}
 			>
 				<div className="blackboardDrawerHead">
 					<div className="blackboardDrawerTitle">{translate('blockDataviewBlackboardDrawerTitle')}</div>
-					<Filter ref={filterRef} iconParam={{ name: 'common/search' }} placeholder={searchLabel} onChange={setQuery} />
-					<div className="blackboardDrawerTabs" role="group" aria-label={translate('blockDataviewBlackboardDrawerTitle')}>
-						<button type="button" aria-pressed={tab === 'unplaced'} onClick={() => setTab('unplaced')}>{translate('blockDataviewBlackboardDrawerUnplaced')}</button>
-						<button type="button" aria-pressed={tab === 'all'} onClick={() => setTab('all')}>{translate('blockDataviewBlackboardDrawerAll')}</button>
-					</div>
+					{searchOpen && <Filter ref={filterRef} focusOnMount={true} placeholder={searchLabel} onChange={setQuery} />}
+					<button type="button" className="blackboardDrawerSearchToggle" aria-label={searchLabel} aria-expanded={searchOpen} title={searchLabel} onClick={toggleSearch}>
+						<Icon name="common/search" size={20} />
+					</button>
 				</div>
 				{open && <div className="blackboardDrawerListHost">
 					{rows.length ? (
 						<AutoSizer>
 							{({ height, width }) => (
 								<List
-									key={`${tab}:${search}`}
+									key={search}
 									className="blackboardDrawerList customScrollbar"
 									width={width}
 									height={height}
@@ -171,7 +155,7 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 								/>
 							)}
 						</AutoSizer>
-					) : <div className="blackboardDrawerEmpty" role="status">{translate(search ? 'blockDataviewBlackboardDrawerNoMatches' : tab === 'all' ? 'blockDataviewBlackboardDrawerNoObjects' : 'blockDataviewBlackboardDrawerNoUnplaced')}</div>}
+					) : <div className="blackboardDrawerEmpty" role="status">{translate(search ? 'blockDataviewBlackboardDrawerNoMatches' : 'blockDataviewBlackboardDrawerNoUnplaced')}</div>}
 				</div>}
 			</div>
 		</div>

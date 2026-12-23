@@ -167,6 +167,7 @@ export interface RowRef {
 };
 
 export interface ViewComponent {
+	onBlackboardResize?(): void;
 	rootId?: string;
 	block?: I.Block;
 	readonly: boolean;

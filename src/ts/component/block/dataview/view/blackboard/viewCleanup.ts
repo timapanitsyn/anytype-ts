@@ -1,6 +1,7 @@
 import * as I from 'Interface';
-import { getBlackboardConnectionProperty, isBlackboardLinkRelation } from './links';
+import { canWriteBlackboardView, getBlackboardConnectionProperty, isBlackboardLinkRelation } from './links';
 import { getBlackboardGeometryProperty, isBlackboardGeometryRelation } from './sharedGeometry';
+import { getBlackboardLayoutProperty, isBlackboardLayoutRelation } from './sharedMode';
 
 type RelationValidator = (relation: any, spaceId: string, key: string) => boolean;
 
@@ -11,19 +12,20 @@ const searchProperty = (spaceId: string, key: string, includeInactive = false): 
 		{ relationKey: 'isDeleted', condition: I.FilterCondition.None, value: null },
 	);
 	C.ObjectSearch(spaceId, filters, [], J.Relation.relation, '', 0, 2, message => {
-		if (message.error?.code !== 0) reject(message.error);
-		else resolve(message.records || []);
+		if (message?.error?.code !== 0 || message?.error?.transport || !Array.isArray(message?.records)) reject(message?.error);
+		else resolve(message.records);
 	});
 });
 
-const setArchived = (id: string, archived: boolean): Promise<boolean> => new Promise(resolve => {
+const setArchived = (id: string, archived: boolean): Promise<void> => new Promise(resolve => {
 	// Do not cascade: other objects may link to the property or its card values.
-	C.ObjectListSetIsArchived([ id ], archived, true, message => resolve(message.error?.code === 0));
+	C.ObjectListSetIsArchived([ id ], archived, true, () => resolve());
 });
 
 const boardProperties = (rootId: string, blockId: string, viewId: string): [string, RelationValidator][] => [
 	[ getBlackboardConnectionProperty(rootId, blockId, viewId), isBlackboardLinkRelation ],
 	[ getBlackboardGeometryProperty(rootId, blockId, viewId), isBlackboardGeometryRelation ],
+	[ getBlackboardLayoutProperty(rootId, blockId, viewId), isBlackboardLayoutRelation ],
 ];
 
 const validProperty = (relation: any, spaceId: string, key: string, validate: RelationValidator) => Boolean(
@@ -32,7 +34,11 @@ const validProperty = (relation: any, spaceId: string, key: string, validate: Re
 );
 
 async function archiveBoardProperties (spaceId: string, rootId: string, blockId: string, viewId: string) {
-	const canArchive = () => U.Space.canMyParticipantWrite(spaceId) && !S.Record.getView(rootId, blockId, viewId);
+	const canArchive = () => {
+		const root = S.Detail.get(rootId, rootId);
+		return root?.spaceId === spaceId && !root.isArchived && !root.isDeleted && U.Space.canMyParticipantWrite(spaceId) &&
+			S.Block.checkFlags(rootId, blockId, [ I.RestrictionDataview.View ]) && !S.Record.getView(rootId, blockId, viewId);
+	};
 	const archived: string[] = [];
 	let failed = false;
 	for (const [ key, validate ] of boardProperties(rootId, blockId, viewId)) {
@@ -49,7 +55,8 @@ async function archiveBoardProperties (spaceId: string, rootId: string, blockId:
 				failed = true;
 				continue;
 			};
-			if (await setArchived(relation.id, true)) archived.push(relation.id);
+			await setArchived(relation.id, true);
+			if (await verifyArchiveState(spaceId, key, relation.id, true, validate)) archived.push(relation.id);
 			else {
 				failed = true;
 				console.warn('[Blackboard] Could not archive property', key);
@@ -66,16 +73,23 @@ async function archiveBoardProperties (spaceId: string, rootId: string, blockId:
 const canRestoreProperties = (spaceId: string, rootId: string, blockId: string, viewId: string) => {
 	const root = S.Detail.get(rootId, rootId);
 	return Boolean(spaceId && rootId && blockId && viewId && root?.spaceId === spaceId && !root.isDeleted && !root.isArchived &&
-		S.Record.getView(rootId, blockId, viewId) && U.Space.canMyParticipantWrite(spaceId));
+		canWriteBlackboardView({ spaceId, rootId, blockId, viewId }));
 };
 
-async function restorableProperty (spaceId: string, key: string, validate: RelationValidator) {
+async function findProperty (spaceId: string, key: string, validate: RelationValidator) {
 	const records = await searchProperty(spaceId, key, true);
-	if (records.length !== 1) return null;
+	if (!records.length) return null;
+	if (records.length !== 1) throw new Error('Ambiguous Blackboard property');
 	const relation = records[0];
 	// The ordinary validators require active properties. Check the same ownership,
 	// format and restrictions with only the archive flag cleared for validation.
-	return relation?.isArchived === true && !relation.isDeleted && validProperty({ ...relation, isArchived: false }, spaceId, key, validate) ? relation : null;
+	if (!validProperty({ ...relation, isArchived: false }, spaceId, key, validate)) throw new Error('Invalid Blackboard property');
+	return relation;
+};
+
+async function verifyArchiveState (spaceId: string, key: string, id: string, archived: boolean, validate: RelationValidator): Promise<boolean> {
+	const relation = await findProperty(spaceId, key, validate);
+	return relation?.id === id && Boolean(relation.isArchived) === archived;
 };
 
 /** Read-only discovery for a view restored through native Undo or history. */
@@ -84,7 +98,8 @@ export async function detectArchivedBoardProperties (spaceId: string, rootId: st
 	for (const [ key, validate ] of boardProperties(rootId, blockId, viewId)) {
 		if (!canRestore()) return false;
 		try {
-			if (await restorableProperty(spaceId, key, validate) && canRestore()) return true;
+			const relation = await findProperty(spaceId, key, validate);
+			if (relation?.isArchived && canRestore()) return true;
 		} catch (error) {
 			console.warn('[Blackboard] Could not look up archived property', key, error);
 		};
@@ -96,15 +111,20 @@ export async function detectArchivedBoardProperties (spaceId: string, rootId: st
 export async function restoreArchivedBoardProperties (spaceId: string, rootId: string, blockId: string, viewId: string): Promise<boolean> {
 	const canRestore = () => canRestoreProperties(spaceId, rootId, blockId, viewId);
 	const restored: string[] = [];
+	let found = false;
 	let failed = false;
 	for (const [ key, validate ] of boardProperties(rootId, blockId, viewId)) {
 		if (!canRestore()) return false;
 		try {
-			const relation = await restorableProperty(spaceId, key, validate);
+			const relation = await findProperty(spaceId, key, validate);
 			if (!canRestore()) return false;
 			if (relation) {
-				if (await setArchived(relation.id, false)) restored.push(relation.id);
-				else failed = true;
+				found = true;
+				if (relation.isArchived) {
+					await setArchived(relation.id, false);
+					if (await verifyArchiveState(spaceId, key, relation.id, false, validate)) restored.push(relation.id);
+					else failed = true;
+				};
 			};
 		} catch (error) {
 			failed = true;
@@ -112,13 +132,13 @@ export async function restoreArchivedBoardProperties (spaceId: string, rootId: s
 		};
 	};
 	if (restored.length) Preview.toastShow({ action: I.ToastAction.Restore, ids: restored });
-	return Boolean(restored.length && !failed && canRestore());
+	return Boolean(found && !failed && canRestore());
 };
 
 /** Native view removal is undoable. Move its owned properties to the Bin so they can be restored. */
 export function removeViewWithBlackboardCleanup (rootId: string, blockId: string, viewId: string, onRemoved: () => void) {
-	const spaceId = S.Detail.get(rootId, rootId).spaceId;
-	const canCleanup = Boolean(rootId && blockId && viewId && spaceId && S.Record.getView(rootId, blockId, viewId) && U.Space.canMyParticipantWrite(spaceId));
+	const spaceId = S.Detail.get(rootId, rootId)?.spaceId;
+	const canCleanup = canWriteBlackboardView({ spaceId, rootId, blockId, viewId });
 	C.BlockDataviewViewDelete(rootId, blockId, viewId, message => {
 		if (message.error?.code !== 0) return;
 		if (canCleanup) void archiveBoardProperties(spaceId, rootId, blockId, viewId);

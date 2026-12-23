@@ -31,6 +31,18 @@
 		.over { height: 20px; align-items: center; }
 	}
 	.blackboardCardProperty .cellContent.c-object .over, .blackboardCardProperty .cellContent.c-file .over { display: flex; height: 20px; }
+	.blackboardNode {
+		.blackboardCardFields { align-items: stretch; }
+		.blackboardCardProperty { width: 100%; min-width: 0; }
+		.blackboardCardProperty .cellContent { width: 100%; min-width: 0; }
+		.blackboardCardProperty .cellContent:has(> .name) { display: flex; align-items: center; }
+		.blackboardCardProperty .cellContent > .name { flex: 0 1 auto; min-width: 0; width: auto; }
+		.blackboardCardProperty .cellContent > .icon { flex-shrink: 0; }
+		.blackboardCardProperty .cellContent .over { min-width: 0; }
+		.blackboardCardProperty .cellContent .over .element { min-width: 0; }
+		.blackboardCardProperty .cellContent .over .element .flex { min-width: 0; }
+		.blackboardCardProperty .cellContent .over .element .name { min-width: 0; width: auto; }
+	}
 	.blackboardDrawerCard {
 		.blackboardCardContent, .blackboardCardContent * { pointer-events: none; }
 		.blackboardCardContent { padding: 8px 10px; }
