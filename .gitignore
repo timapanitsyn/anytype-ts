@@ -59,3 +59,7 @@ dist/lib/json/systemTypes.json
 *.pprof
 trace_*.out
 coldsync*.log
+
+# Local Russian working documentation
+/docs/features/fork-changes.md
+/docs/features/kanban.md
