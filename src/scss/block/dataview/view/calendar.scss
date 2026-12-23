@@ -189,10 +189,11 @@
 			.day.weekend { background-color: var(--color-shape-highlight-light); }
 			.items { display: flex; flex-direction: column; min-width: 0px; }
 			.items > .weekEmptyTarget { min-height: 20px; flex-grow: 1; height: auto; width: 100%; }
+			.items > .weekCard + .weekEmptyTarget { min-height: 4px; margin-bottom: -4px; }
 			// Overlap the end-of-day drop target with LoadMore to keep its hit area without a blank row.
 			.items > .weekLoadMore + .weekEmptyTarget { margin-top: -20px; }
 			.weekCard.record { display: block; padding: 0px; margin: 0px 0px 4px; width: 100%; position: relative; }
-			.weekCard.record:has(+ .weekLoadMore) { margin-bottom: 0px; }
+			.weekCard.record:last-child, .weekCard.record:has(+ :is(.weekLoadMore, .weekEmptyTarget)) { margin-bottom: 0px; }
 			.weekCard.record .removeFromRow { position: absolute; top: 6px; right: 6px; z-index: 3; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); visibility: hidden; }
 			.weekCard.record:hover .removeFromRow, .weekCard.record:has(.selectionTarget.isSelectionSelected) .removeFromRow { visibility: visible; }
 			.weekCard.record:has(.removeFromRow) .weekCardName { padding-right: 24px; }
@@ -232,6 +233,8 @@
 			.laneObject .iconObject { flex-shrink: 0; }
 			.laneObject .name { @include text-overflow-nw; }
 			.laneDay { min-height: 84px; padding-top: 20px; }
+			.laneDay .items > .weekCard + .weekEmptyTarget { min-height: 16px; margin-bottom: 0px; }
+			.laneDay .weekCard.record:last-child { margin-bottom: 16px; }
 			.laneAdd { position: absolute; top: 0px; left: 3px; width: 20px !important; height: 20px !important; opacity: 0; }
 			.laneDay:hover .laneAdd, .laneDay:focus-within .laneAdd { opacity: 1; }
 			.weekNotice { @include text-small; display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
