@@ -2,10 +2,11 @@ import defaultData from 'json/text.json';
 import discussionsRu from 'json/discussions.ru-RU.json';
 import calendarWeekRu from 'json/calendarWeek.ru-RU.json';
 import kanbanRu from 'json/kanban.ru-RU.json';
+import blackboardRu from 'json/blackboard.ru-RU.json';
 
 type TranslationData = Record<string, string>;
 
-const localRu: TranslationData = { ...discussionsRu, ...calendarWeekRu, ...kanbanRu };
+const localRu: TranslationData = { ...discussionsRu, ...calendarWeekRu, ...kanbanRu, ...blackboardRu };
 const langModules = import.meta.glob('../../../dist/lib/json/lang/*.json', { eager: true }) as Record<string, { default: TranslationData }>;
 
 /**

@@ -1,0 +1,17 @@
+{
+	"blockDataviewBlackboardSwitch": "Доска",
+	"blockDataviewBlackboardGraph": "Граф",
+	"blockDataviewBlackboardResize": "Изменить размер объекта",
+	"blockDataviewBlackboardRemove": "Убрать с доски",
+	"blockDataviewBlackboardDrawerTitle": "Объекты",
+	"blockDataviewBlackboardDrawerShow": "Показать объекты",
+	"blockDataviewBlackboardDrawerHide": "Скрыть объекты",
+	"blockDataviewBlackboardDrawerSearch": "Найти объекты…",
+	"blockDataviewBlackboardDrawerUnplaced": "Не размещены",
+	"blockDataviewBlackboardDrawerAll": "Все",
+	"blockDataviewBlackboardDrawerPlace": "Разместить «%s» на доске",
+	"blockDataviewBlackboardDrawerLocate": "Найти «%s» на доске",
+	"blockDataviewBlackboardDrawerNoMatches": "Объекты не найдены",
+	"blockDataviewBlackboardDrawerNoObjects": "Нет объектов",
+	"blockDataviewBlackboardDrawerNoUnplaced": "Все объекты размещены"
+}
