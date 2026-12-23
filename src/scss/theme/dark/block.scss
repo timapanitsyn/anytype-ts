@@ -46,7 +46,7 @@
         }
 
         .viewContent.viewBoard {
-            .cardContent { background: var(--color-bg-secondary); }
+            .cardContent { background: var(--dataview-card-bg, var(--color-bg-secondary)); }
 			.card.add { background: var(--color-bg-secondary); }
 
         }
