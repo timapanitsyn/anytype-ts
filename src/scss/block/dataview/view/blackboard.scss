@@ -3,7 +3,7 @@
 	.blackboardDrawerPanel {
 		position: absolute; top: 12px; bottom: 12px; left: 12px; width: min(280px, calc(100% - 24px));
 		display: flex; flex-direction: column; background: var(--color-bg-primary); color: var(--color-text-primary);
-		border: 1px solid var(--color-shape-secondary); border-radius: 10px; box-shadow: 0px 4px 16px rgba(0, 0, 0, 0.12);
+		border: 1px solid var(--color-shape-secondary); border-radius: 12px; box-shadow: 0px 4px 16px rgba(0, 0, 0, 0.12);
 		transform: translateX(calc(-100% - 16px)); visibility: hidden; transition: transform 180ms ease, visibility 180ms;
 		overflow: hidden;
 	}
@@ -30,7 +30,7 @@
 	.blackboardDrawerItem:hover, .blackboardDrawerItem:focus-within { background: var(--color-shape-highlight-light); }
 	.blackboardDrawerItem .iconObject { flex-shrink: 0; pointer-events: none; }
 	.blackboardDrawerItem.blackboardDrawerCard {
-		position: relative; display: block; height: 100%; padding: 0; border: 1px solid var(--color-shape-secondary); border-radius: 8px;
+		position: relative; display: block; height: 100%; padding: 0; border: 1px solid var(--color-shape-secondary); border-radius: 10px;
 		background: var(--dataview-card-bg, var(--color-bg-primary)); user-select: none;
 	}
 	.blackboardDrawerEmpty { padding: 20px 16px; text-align: center; color: var(--color-text-secondary); }
@@ -47,7 +47,7 @@
 	.viewContent.viewBlackboard { position: relative; height: 100%; }
 	.blackboardHost {
 		position: relative; width: 100%; height: 100%; border: 1px solid var(--color-shape-secondary);
-		border-radius: 8px; overflow: hidden; background: var(--color-bg-primary);
+		border-radius: 16px; overflow: hidden; background: var(--color-bg-primary);
 		container-type: inline-size;
 	}
 	.blackboardCanvas {
@@ -67,8 +67,9 @@
 		background: var(--dataview-card-bg, var(--color-bg-primary)); color: var(--color-text-primary); cursor: grab;
 		box-shadow: 0 4px 14px rgba(0,0,0,.12); user-select: none;
 	}
+	.blackboardNode:active { cursor: grabbing; }
 	.blackboardNode.isSelected { border-color: var(--color-control-accent); z-index: 1; }
-	.blackboardNode .removeFromBlackboard { position: absolute; top: 6px; right: 6px; z-index: 4; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); }
+	.blackboardNode .removeFromBlackboard { position: absolute; top: 6px; right: 6px; z-index: 4; cursor: pointer; width: 20px !important; height: 20px !important; border-radius: 50%; background-color: var(--color-shape-highlight-light); }
 	.blackboardNode:has(.removeFromBlackboard) .blackboardCardName { padding-right: 24px; }
 	.blackboardGrip { position: absolute; z-index: 2; }
 	.blackboardGrip[data-direction='n'], .blackboardGrip[data-direction='s'] { left: 8px; right: 8px; height: 8px; cursor: ns-resize; }
@@ -93,7 +94,7 @@
 	.blackboardControls {
 		position: absolute; z-index: 5; bottom: 12px; right: 12px;
 		max-width: calc(100% - 40px); display: flex; align-items: center; gap: 4px; padding: 4px;
-		border: 1px solid var(--color-shape-secondary); border-radius: 8px; background: var(--color-bg-primary);
+		border: 1px solid var(--color-shape-secondary); border-radius: 12px; background: var(--color-bg-primary);
 		box-shadow: 0 4px 10px rgba(0,0,0,.1); white-space: nowrap;
 	}
 	.blackboardDrawer.isOpen + .blackboardControls { max-width: calc(100% - 328px); }

@@ -10,8 +10,8 @@ vi.mock('Component', async () => ({
 	Icon: () => null,
 	IconObject: ({ object }) => React.createElement('span', { 'data-record-id': object.id }),
 	ObjectName: ({ object }) => React.createElement('span', null, object.name),
-	Cell: React.forwardRef<any, any>(({ elementId, readonly, relationKey, dismissOnPointerDown }) => React.createElement('div', {
-		id: elementId, 'data-readonly': readonly, 'data-relation': relationKey, 'data-dismiss-pointer': dismissOnPointerDown,
+	Cell: React.forwardRef<any, any>(({ elementId, readonly, relationKey, onClick, onCellChange, tooltipParam }) => React.createElement('div', {
+		id: elementId, 'data-readonly': readonly, 'data-relation': relationKey, 'data-edit-handler': Boolean(onClick || onCellChange), 'data-tooltip': Boolean(tooltipParam?.text),
 	})),
 }));
 
@@ -27,7 +27,7 @@ const records = Array.from({ length: 10_000 }, (_, index) => ({
 }));
 const placed = new Set([ 'object-0', 'object-3' ]);
 const cardProps = {
-	rootId: 'root', blockId: 'block', subId: 'subscription', relationKeys: [], readonly: true,
+	rootId: 'root', blockId: 'block', subId: 'subscription', relationKeys: [],
 	viewProps: { readonly: true, getView: () => ({} as I.View), loadData: vi.fn() },
 };
 
@@ -74,20 +74,22 @@ describe('Blackboard object drawer', () => {
 		expect(markup).not.toContain('isDraggable');
 	});
 
-	it('uses the canvas card, shared color and separate read-only cell anchors in the configured property order', () => {
+	it('uses the canvas card, shared color and separate display-only cell anchors in the configured property order', () => {
 		const record = records[1];
 		const props = { ...cardProps, relationKeys: [ 'status', 'description' ] };
 		const markup = renderToStaticMarkup(React.createElement(BlackboardDrawer, {
 			records: [ record ], placedIds: placed, cardProps: props, colorRelationKey: 'status',
 		}));
-		const canvas = renderToStaticMarkup(React.createElement(BlackboardCard, { ...props, record }));
+		const canvas = renderToStaticMarkup(React.createElement(BlackboardCard, { ...props, viewProps: { ...props.viewProps, readonly: false }, record }));
 		expect(markup).toContain('cardColor-blue');
 		expect(markup).toContain('blackboardCardContent');
 		expect(markup).toContain('id="blackboard-subscription-drawer-status-object-1" data-readonly="true"');
 		expect(markup.indexOf('data-relation="status"')).toBeLessThan(markup.indexOf('data-relation="description"'));
-		expect(canvas).toContain('id="blackboard-subscription-status-object-1"');
-		expect(canvas).toContain('data-dismiss-pointer="true"');
-		expect(markup).not.toContain('data-dismiss-pointer="true"');
+		expect(canvas).toContain('id="blackboard-subscription-status-object-1" data-readonly="true"');
+		expect(canvas).not.toContain('data-edit-handler="true"');
+	expect(canvas).not.toContain('data-tooltip="true"');
+		expect(markup).not.toContain('data-edit-handler="true"');
+	expect(markup).not.toContain('data-tooltip="true"');
 		expect(markup).not.toContain('id="blackboard-subscription-status-object-1"');
 	});
 

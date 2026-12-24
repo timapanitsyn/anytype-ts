@@ -383,7 +383,7 @@ const BlackboardHost = forwardRef<BlackboardHostRef, Props>((props, ref) => {
 	const start = (event: React.PointerEvent<HTMLDivElement>) => {
 		if (event.button !== 0 || gesture.current) return;
 		const target = event.target as HTMLElement;
-		if (target.closest('.blackboardEdgeHit, .removeFromBlackboard') || (target.closest('.blackboardCardProperty') && !event.shiftKey)) {
+		if (target.closest('.blackboardEdgeHit, .removeFromBlackboard')) {
 			event.stopPropagation();
 			return;
 		};
@@ -693,7 +693,7 @@ const BlackboardHost = forwardRef<BlackboardHostRef, Props>((props, ref) => {
 	}, [ shared, modeWritable, publishFailed, migrationStatus ]);
 
 	const grid = gridInterval(camera.zoom) * camera.zoom;
-	const commonProps = { rootId, blockId: block.id, subId, relationKeys, readonly: readonly || !subscriptionReady, viewProps: props };
+	const commonProps = { rootId, blockId: block.id, subId, relationKeys, viewProps: props };
 	return (
 		<div ref={hostRef} className="blackboardHost" style={isInline && !props.fullWindow ? { height: state.height } : undefined} onMouseDown={event => event.stopPropagation()}>
 			<div ref={canvasRef} className="blackboardCanvas" tabIndex={0}

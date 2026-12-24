@@ -1,4 +1,4 @@
-import React, { forwardRef, useRef, useImperativeHandle, useState, useEffect } from 'react';
+import React, { forwardRef, useRef, useImperativeHandle, useState } from 'react';
 import { observable } from 'mobx';
 
 import CellText from './text';
@@ -6,7 +6,6 @@ import CellSelect from './select';
 import CellCheckbox from './checkbox';
 import CellObject from './object';
 import CellFile from './file';
-import { bindCellOutsideDismiss } from './outsideDismiss';
 import * as I from 'Interface';
 
 interface Props extends I.Cell {
@@ -15,8 +14,6 @@ interface Props extends I.Cell {
 	maxWidth?: number;
 	noInplace?: boolean;
 	editModeOn?: boolean;
-	// Canvas views can consume pointer events before the usual window mousedown.
-	dismissOnPointerDown?: boolean;
 };
 
 const Cell = forwardRef<I.CellRef, Props>((props, ref) => {
@@ -25,7 +22,7 @@ const Cell = forwardRef<I.CellRef, Props>((props, ref) => {
 		elementId, relationKey, recordId, getRecord, getView, idPrefix,
 		isInline, menuParam = {}, block, subId, rootId, onCellChange,
 		onMouseEnter, onMouseLeave, maxWidth, cellPosition, onClick, readonly, tooltipParam = {},
-		noInplace, editModeOn, viewType, dismissOnPointerDown,
+		noInplace, editModeOn, viewType,
 	} = props;
 	const [ dummy, setDummy ] = useState(0);
 	const view = getView ? getView() : null;
@@ -36,11 +33,6 @@ const Cell = forwardRef<I.CellRef, Props>((props, ref) => {
 	const childRef = useRef<I.CellRef>(null);
 	const cellId = Relation.cellId(idPrefix, relation.relationKey, record.id);
 	const withMenu = useRef(false);
-	const dismissCleanup = useRef<() => void>();
-	useEffect(() => () => {
-		dismissCleanup.current?.();
-		if (dismissOnPointerDown && withMenu.current && S.Common.cellId === cellId) S.Menu.closeAll(J.Menu.cell);
-	}, []);
 
 	const checkValue = (): boolean => {
 		if ((noInplace && editModeOn) || withMenu.current) {
@@ -185,10 +177,6 @@ const Cell = forwardRef<I.CellRef, Props>((props, ref) => {
 				setOn();
 			},
 			onClose: () => {
-				if (dismissOnPointerDown) {
-					dismissCleanup.current?.();
-					withMenu.current = false;
-				};
 				U.Dom.removeClass(U.Dom.select(element), 'withMenu');
 				setOff();
 			},
@@ -469,17 +457,25 @@ const Cell = forwardRef<I.CellRef, Props>((props, ref) => {
 		};
 
 		const bindContainerClick = () => {
-			if (dismissOnPointerDown) dismissCleanup.current?.();
-			const cleanup = bindCellOutsideDismiss(window, `#${U.Common.esc(cellId)}`, e => {
+			const handler = (e: any) => {
 				const target = e.target as HTMLElement;
-				if (menuId && S.Menu.isOpenList(J.Menu.cell) && (e.button == 0) && target.closest('.cell, .cellContent')) {
-					swallowNextClick();
+
+				if (!target.closest(`#${U.Common.esc(cellId)}`) && !target.closest('.menus')) {
+					// Only a primary-button mousedown produces a follow-up click event —
+					// arming on other buttons would eat an unrelated later click
+					if (menuId && S.Menu.isOpenList(J.Menu.cell) && (e.button == 0) && target.closest('.cell, .cellContent')) {
+						swallowNextClick();
+					};
+
+					S.Menu.closeAll(J.Menu.cell);
+					setOff();
+
+					U.Dom.removeEvent(window, 'mousedown', handler);
 				};
-				if (dismissCleanup.current === cleanup) dismissCleanup.current = undefined;
-				S.Menu.closeAll(J.Menu.cell);
-				setOff();
-			}, dismissOnPointerDown);
-			if (dismissOnPointerDown) dismissCleanup.current = cleanup;
+			};
+
+			U.Dom.removeEvent(window, 'mousedown', handler);
+			U.Dom.addEvent(window, 'mousedown', handler);
 		};
 
 		if (menuId) {

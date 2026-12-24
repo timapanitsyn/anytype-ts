@@ -89,7 +89,7 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 					}}
 					onDragEnd={event => onDragEnd?.(record.id, event)}
 				>
-					<BlackboardCard {...cardProps} record={record} readonly={true} preview={true} />
+					<BlackboardCard {...cardProps} record={record} preview={true} />
 				</div>
 			</div>
 		);
