@@ -17,7 +17,7 @@
 	.blackboardDrawerToggle:hover { background: var(--color-shape-highlight-medium); }
 	.blackboardDrawerHead { flex-shrink: 0; display: flex; align-items: center; gap: 4px; height: 46px; padding: 8px 8px 8px 44px; border-bottom: 1px solid var(--color-shape-secondary); }
 	.blackboardDrawerTitle { font-weight: 600; min-width: 0; flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.blackboardDrawerHead .filter { min-width: 0; flex: 1 1 104px; }
+	.blackboardDrawerHead .filter { min-width: 0; flex: 1 1 0; }
 	.blackboardDrawerHead .filter .inner, .blackboardDrawerHead .filterInputWrap { min-width: 0; }
 	.blackboardDrawerSearchToggle { flex: 0 0 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--color-icon); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 	.blackboardDrawerSearchToggle:hover, .blackboardDrawerSearchToggle[aria-expanded='true'] { background: var(--color-shape-highlight-medium); }

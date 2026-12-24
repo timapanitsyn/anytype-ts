@@ -10,7 +10,7 @@ In Layout, choose Color cards by and select a status or tag property. Blackboard
 
 ## Cards and connections
 
-- Hovering gives the card a subtle background tint like Kanban. Click the title to open an object. Click the card background to select it. Edit values directly on the card. Choose visible fields in the standard view Properties menu. Old toolbar selections are ignored. Page content stays in the object popup.
+- Hovering gives the card a subtle background tint like Kanban. Click the title to open an object. Click the card background to select it. Edit values directly on the card. The native property editor closes on an outside pointer press, including presses consumed by the canvas itself. Choose visible fields in the standard view Properties menu. Old toolbar selections are ignored. Page content stays in the object popup.
 - Drag the background of a card to move it. Placement, movement and resizing snap to the visible dots at the current zoom. Multi-card moves preserve relative offsets. Resize from any edge or corner. Shift-click or Shift-drag the background for multi-selection. Remove from board clears placement only. Geometry edits require write access to the board and the affected card.
 - Drag a selected card's port to another card in the same space. The source must be editable. Removing an arrow updates the source object's property.
 
@@ -42,7 +42,7 @@ Deleting a view through the native view controls archives the exact validated pr
 ## Object drawer
 
 - Start with a collection or query. Keep its active filters and search scope. Linked neighbours from ObjectGraph may fall outside this scope, so use the dataview search path instead.
-- The drawer lists unplaced objects only, with an expandable search in its header. Object IDs distinguish equal titles.
+- The drawer lists unplaced objects only. Opening the native search field replaces the header title and uses the full space up to the search icon. Closing it clears the search and restores the title. Object IDs distinguish equal titles.
 - Unplaced shows read-only previews using the configured property order and card color. Drag anywhere on an editable object's preview to place it. Placement is stored on the source card in its board geometry property. It must never add or remove a collection member or delete an object.
 - Resize the inline area from its bottom edge. Store the final height locally. The standard embed block stores size on the block itself, which would couple unrelated views here.
 

@@ -10,8 +10,8 @@ vi.mock('Component', async () => ({
 	Icon: () => null,
 	IconObject: ({ object }) => React.createElement('span', { 'data-record-id': object.id }),
 	ObjectName: ({ object }) => React.createElement('span', null, object.name),
-	Cell: React.forwardRef<any, any>(({ elementId, readonly, relationKey }) => React.createElement('div', {
-		id: elementId, 'data-readonly': readonly, 'data-relation': relationKey,
+	Cell: React.forwardRef<any, any>(({ elementId, readonly, relationKey, dismissOnPointerDown }) => React.createElement('div', {
+		id: elementId, 'data-readonly': readonly, 'data-relation': relationKey, 'data-dismiss-pointer': dismissOnPointerDown,
 	})),
 }));
 
@@ -86,6 +86,8 @@ describe('Blackboard object drawer', () => {
 		expect(markup).toContain('id="blackboard-subscription-drawer-status-object-1" data-readonly="true"');
 		expect(markup.indexOf('data-relation="status"')).toBeLessThan(markup.indexOf('data-relation="description"'));
 		expect(canvas).toContain('id="blackboard-subscription-status-object-1"');
+		expect(canvas).toContain('data-dismiss-pointer="true"');
+		expect(markup).not.toContain('data-dismiss-pointer="true"');
 		expect(markup).not.toContain('id="blackboard-subscription-status-object-1"');
 	});
 

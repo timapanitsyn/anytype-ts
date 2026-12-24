@@ -65,7 +65,7 @@ const BlackboardCard = ({ rootId, subId, record, relationKeys, readonly, viewPro
 								key={revision} rootId={rootId} block={block} subId={subId} isInline={isInline}
 								getView={getView} getRecord={() => S.Detail.get(subId, record.id)}
 								elementId={id} idPrefix={idPrefix} recordId={record.id} relationKey={key}
-								viewType={I.ViewType.Graph} readonly={!editable} noInplace={true}
+								viewType={I.ViewType.Graph} readonly={!editable} noInplace={true} dismissOnPointerDown={!preview}
 								iconSize={16} size={16} arrayLimit={2}
 								tooltipParam={{ text: relation.name, typeX: I.MenuDirection.Left }}
 								ref={ref => { if (ref) cells.current.set(key, ref); else cells.current.delete(key); }}

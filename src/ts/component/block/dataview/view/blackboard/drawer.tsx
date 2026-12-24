@@ -133,8 +133,8 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 				}}
 			>
 				<div className="blackboardDrawerHead">
-					<div className="blackboardDrawerTitle">{translate('blockDataviewBlackboardDrawerTitle')}</div>
-					{searchOpen && <Filter ref={filterRef} focusOnMount={true} placeholder={searchLabel} onChange={setQuery} />}
+					{searchOpen ? <Filter ref={filterRef} focusOnMount={true} placeholder={searchLabel} onChange={setQuery} /> :
+						<div className="blackboardDrawerTitle">{translate('blockDataviewBlackboardDrawerTitle')}</div>}
 					<button type="button" className="blackboardDrawerSearchToggle" aria-label={searchLabel} aria-expanded={searchOpen} title={searchLabel} onClick={toggleSearch}>
 						<Icon name="common/search" size={20} />
 					</button>
