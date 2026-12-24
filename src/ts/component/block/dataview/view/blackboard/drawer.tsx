@@ -40,6 +40,8 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 	const toggleRef = useRef<HTMLButtonElement>(null);
 	const panelRef = useRef<HTMLDivElement>(null);
 	const filterRef = useRef<React.ElementRef<typeof Filter>>(null);
+	const searchToggleRef = useRef<HTMLButtonElement>(null);
+	const restoreSearchFocus = useRef(false);
 	const placed = open ? new Set(placedIds) : null;
 	const search = query.trim();
 	const rows = open ? selectBlackboardDrawerRecords(records, placed, search) : [];
@@ -53,10 +55,17 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 			panelRef.current.inert = !open;
 		};
 		filterRef.current?.getNode()?.setAttribute('aria-label', searchLabel);
+		if (!searchOpen && restoreSearchFocus.current) {
+			restoreSearchFocus.current = false;
+			searchToggleRef.current?.focus();
+		};
 	}, [ open, searchLabel, searchOpen ]);
 
 	const toggleSearch = () => {
-		if (searchOpen) setQuery('');
+		if (searchOpen) {
+			setQuery('');
+			restoreSearchFocus.current = true;
+		};
 		setSearchOpen(!searchOpen);
 	};
 
@@ -132,12 +141,18 @@ const BlackboardDrawer = ({ records, placedIds, cardProps, colorRelationKey, rea
 					};
 				}}
 			>
-				<div className="blackboardDrawerHead">
-					{searchOpen ? <Filter ref={filterRef} focusOnMount={true} placeholder={searchLabel} onChange={setQuery} /> :
-						<div className="blackboardDrawerTitle">{translate('blockDataviewBlackboardDrawerTitle')}</div>}
-					<button type="button" className="blackboardDrawerSearchToggle" aria-label={searchLabel} aria-expanded={searchOpen} title={searchLabel} onClick={toggleSearch}>
-						<Icon name="common/search" size={20} />
-					</button>
+				<div className={`blackboardDrawerHead${searchOpen ? ' isSearchOpen' : ''}`}>
+					{searchOpen ? (
+						<Filter ref={filterRef} focusOnMount={true} placeholder={translate('blockDataviewSearch')}
+							iconParam={{ name: 'common/search' }} onIconClick={toggleSearch} onChange={setQuery} />
+					) : (
+						<>
+							<div className="blackboardDrawerTitle">{translate('blockDataviewBlackboardDrawerTitle')}</div>
+							<button ref={searchToggleRef} type="button" className="blackboardDrawerSearchToggle" aria-label={searchLabel} aria-expanded={false} title={searchLabel} onClick={toggleSearch}>
+								<Icon name="common/search" size={20} />
+							</button>
+						</>
+					)}
 				</div>
 				{open && <div className="blackboardDrawerListHost">
 					{rows.length ? (

@@ -42,7 +42,7 @@ Deleting a view through the native view controls archives the exact validated pr
 ## Object drawer
 
 - Start with a collection or query. Keep its active filters and search scope. Linked neighbours from ObjectGraph may fall outside this scope, so use the dataview search path instead.
-- The drawer lists unplaced objects only. Opening the native search field replaces the header title and uses the full space up to the search icon. Closing it clears the search and restores the title. Object IDs distinguish equal titles.
+- The drawer lists unplaced objects only. Opening the native search field replaces the header title and uses the full header space with the standard search icon inside the field, matching the dataview search. Closing it clears the search and restores the title. Object IDs distinguish equal titles.
 - Unplaced shows read-only previews using the configured property order and card color. Drag anywhere on an editable object's preview to place it. Placement is stored on the source card in its board geometry property. It must never add or remove a collection member or delete an object.
 - Resize the inline area from its bottom edge. Store the final height locally. The standard embed block stores size on the block itself, which would couple unrelated views here.
 

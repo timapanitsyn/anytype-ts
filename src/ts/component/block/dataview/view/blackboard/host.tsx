@@ -764,9 +764,9 @@ const BlackboardHost = forwardRef<BlackboardHostRef, Props>((props, ref) => {
 					title={translate('blockDataviewBlackboardFit')} onClick={fit}>
 					<Icon name="type/scan" size={18} />
 				</button>
-				<button type="button" aria-label={translate('blockDataviewBlackboardZoomOut')} onClick={() => zoom(1 / 1.2)}>&minus;</button>
+				<button type="button" className="blackboardZoomButton" aria-label={translate('blockDataviewBlackboardZoomOut')} onClick={() => zoom(1 / 1.2)}>&minus;</button>
 				<span>{Math.round(camera.zoom * 100)}%</span>
-				<button type="button" aria-label={translate('blockDataviewBlackboardZoomIn')} onClick={() => zoom(1.2)}>+</button>
+				<button type="button" className="blackboardZoomButton" aria-label={translate('blockDataviewBlackboardZoomIn')} onClick={() => zoom(1.2)}>+</button>
 				<button type="button" className="blackboardFullWindowToggle" aria-pressed={props.fullWindow}
 					aria-label={translate(props.fullWindow ? 'blockDataviewBlackboardExitFullWindow' : 'blockDataviewBlackboardFullWindow')}
 					title={translate(props.fullWindow ? 'blockDataviewBlackboardExitFullWindow' : 'blockDataviewBlackboardFullWindow')}

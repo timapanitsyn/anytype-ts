@@ -150,8 +150,8 @@ const ViewBlackboardContent = forwardRef<I.ViewRef, I.ViewComponent & { preferen
 			const inBoard = nodeRef.current?.contains(target);
 			if (!fullWindow && !inBoard) return;
 			if (!hostRef.current?.cancelGesture()) {
-				const searchToggle = target?.closest('.blackboardDrawerHead')?.querySelector<HTMLButtonElement>('.blackboardDrawerSearchToggle[aria-expanded="true"]');
-				if (searchToggle) { searchToggle.click(); searchToggle.focus(); }
+				const searchToggle = target?.closest('.blackboardDrawerHead.isSearchOpen')?.querySelector<HTMLElement>('.commonSearch');
+				if (searchToggle) searchToggle.click();
 				else if (target instanceof HTMLInputElement && target.value) return;
 				else if (fullWindow) setFullWindow(false);
 				else hostRef.current?.clearSelection();

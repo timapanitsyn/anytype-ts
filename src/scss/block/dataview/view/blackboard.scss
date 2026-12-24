@@ -19,8 +19,10 @@
 	.blackboardDrawerTitle { font-weight: 600; min-width: 0; flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.blackboardDrawerHead .filter { min-width: 0; flex: 1 1 0; }
 	.blackboardDrawerHead .filter .inner, .blackboardDrawerHead .filterInputWrap { min-width: 0; }
+	.blackboardDrawerHead .filter .inner { gap: 0; padding: 0 4px; background-color: var(--color-shape-highlight-medium); }
+	.blackboardDrawerHead .filter .commonSearch { cursor: pointer; }
 	.blackboardDrawerSearchToggle { flex: 0 0 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--color-icon); cursor: pointer; display: flex; align-items: center; justify-content: center; }
-	.blackboardDrawerSearchToggle:hover, .blackboardDrawerSearchToggle[aria-expanded='true'] { background: var(--color-shape-highlight-medium); }
+	.blackboardDrawerSearchToggle:hover { background: var(--color-shape-highlight-medium); }
 	.blackboardDrawerListHost { flex: 1 1 auto; min-height: 0; overflow: hidden; margin: 4px 0px 6px; }
 	.blackboardDrawerList { overscroll-behavior: contain; outline: none; }
 	.blackboardDrawerRow { padding: 0px 8px; }
@@ -99,6 +101,7 @@
 	}
 	.blackboardDrawer.isOpen + .blackboardControls { max-width: calc(100% - 328px); }
 	.blackboardControls button { font: inherit; color: var(--color-text-primary); border: 0; background: transparent; border-radius: 4px; cursor: pointer; padding: 4px 7px; overflow: hidden; text-overflow: ellipsis; }
+	.blackboardControls .blackboardZoomButton { color: var(--color-icon); }
 	.blackboardControls button:not(.blackboardSelectionAction) { flex-shrink: 0; }
 	.blackboardControls .blackboardFit, .blackboardControls .blackboardFullWindowToggle { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
 	.blackboardControls .blackboardFullWindowToggle { border-left: 1px solid var(--color-shape-secondary); border-radius: 0px 4px 4px 0px; }
