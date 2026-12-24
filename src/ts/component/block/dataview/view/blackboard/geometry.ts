@@ -11,7 +11,7 @@ export const DEFAULT_CAMERA: Camera = { x: 0, y: 0, zoom: 1 };
 export const CARD_WIDTH = 192;
 export const CARD_HEIGHT = 188;
 export const MIN_WIDTH = 164;
-export const MIN_CARD_HEIGHT = 95;
+export const MIN_CARD_HEIGHT = 50;
 export const clampZoom = (zoom: number) => Math.min(2, Math.max(0.1, zoom));
 // Every visible dot corresponds to a multiple of this world-space interval.
 export const gridInterval = (zoom: number) => {
@@ -141,13 +141,19 @@ export const magneticTarget = (rects: Record<string, Rect>, exclude: string, poi
 	return target;
 };
 
-export const availableCard = (positions: Record<string, BlackboardPoint>, point: Point, columns: number, interval = 20): Rect => {
+// A title, card padding and border occupy 46 px. Each property row uses 25 px.
+export const newBlackboardCardSize = (rowCount: number, interval: number) => ({
+	width: Math.max(snap(220, interval), Math.ceil(MIN_WIDTH / interval) * interval),
+	height: Math.ceil(Math.max(MIN_CARD_HEIGHT, 50 + 25 * Math.min(rowCount, 4)) / interval) * interval,
+});
+
+export const availableCard = (positions: Record<string, BlackboardPoint>, point: Point, columns: number, interval = 20, size?: Pick<Rect, 'width' | 'height'>): Rect => {
 	const occupied = Object.values(positions).map(cardRect);
 	columns = Math.max(1, Math.floor(columns) || 1);
 	const rect = {
 		x: snap(point.x, interval), y: snap(point.y, interval),
-		width: Math.max(snap(CARD_WIDTH, interval), Math.ceil(MIN_WIDTH / interval) * interval),
-		height: Math.max(snap(CARD_HEIGHT, interval), Math.ceil(MIN_CARD_HEIGHT / interval) * interval),
+		width: size?.width ?? Math.max(snap(CARD_WIDTH, interval), Math.ceil(MIN_WIDTH / interval) * interval),
+		height: size?.height ?? Math.max(snap(CARD_HEIGHT, interval), Math.ceil(MIN_CARD_HEIGHT / interval) * interval),
 	};
 	const stepX = rect.width + Math.ceil(32 / interval) * interval;
 	const stepY = rect.height + Math.ceil(32 / interval) * interval;

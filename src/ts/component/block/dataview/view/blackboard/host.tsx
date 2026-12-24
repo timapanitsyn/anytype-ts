@@ -5,7 +5,7 @@ import { Icon } from 'Component';
 import * as I from 'Interface';
 import { getCardColor } from 'Lib/cardColor';
 import BlackboardDrawer, { blackboardObjectDragType } from './drawer';
-import BlackboardCard from './card';
+import BlackboardCard, { getBlackboardCardRelations } from './card';
 import type { BlackboardHostRef } from './view';
 import { BLACKBOARD_LINK_KEY, canUpdateLinks, canWriteBlackboardView, getBlackboardConnectionProperty, getBlackboardLinkKey, getLinks, isBlackboardLinkKey, updateLink } from './links';
 import { BlackboardState, MAX_HEIGHT, MIN_HEIGHT, clampHeight, getBlackboardQuery, getBlackboardCardKeys } from './model';
@@ -15,9 +15,9 @@ import { getBlackboardLayoutProperty, isBlackboardLayoutKey } from './sharedMode
 import { BlackboardGeometryPatch, blackboardGeometrySnapshot, getBlackboardGeometryKey, getBlackboardGeometryProperty, isBlackboardGeometryKey, sameBlackboardPosition, updateBlackboardGeometry } from './sharedGeometry';
 import { detectArchivedBoardProperties, restoreArchivedBoardProperties } from './viewCleanup';
 import {
-	Camera, Point, Rect, PortSide, Route, SIDES, DEFAULT_CAMERA, CARD_WIDTH, CARD_HEIGHT,
+	Camera, Point, Rect, PortSide, Route, SIDES, DEFAULT_CAMERA,
 	autoRoute, availableCard, cardRect, edgeCurve, edgeKey, fitCamera, magneticTarget, overlaps,
-	gridInterval, moveCards, portPoint, resizeCard, viewport, worldPoint, zoomAt,
+	gridInterval, moveCards, newBlackboardCardSize, portPoint, resizeCard, viewport, worldPoint, zoomAt,
 } from './geometry';
 
 interface Props extends I.ViewComponent {
@@ -323,10 +323,13 @@ const BlackboardHost = forwardRef<BlackboardHostRef, Props>((props, ref) => {
 		return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
 	};
 	const place = (id: string, point: Point) => {
-		if (geometryReadonly || !subscriptionReady || !canUpdateLinks(readonly, objects.get(id))) return;
+		const record = objects.get(id);
+		if (geometryReadonly || !subscriptionReady || !canUpdateLinks(readonly, record)) return;
 		const interval = gridInterval(currentCamera().zoom);
+		const size = newBlackboardCardSize(getBlackboardCardRelations(relationKeys).length, interval);
+		const origin = { x: point.x - size.width / 2, y: point.y - size.height / 2 };
 		onStateChange(previous => previous.positions[id] ? {} : {
-			positions: { ...previous.positions, [id]: availableCard(previous.positions, point, 1, interval) },
+			positions: { ...previous.positions, [id]: availableCard(previous.positions, origin, 1, interval, size) },
 		});
 		setSelection(new Set([ id ]));
 	};
@@ -336,7 +339,7 @@ const BlackboardHost = forwardRef<BlackboardHostRef, Props>((props, ref) => {
 		event.preventDefault();
 		event.stopPropagation();
 		const point = worldPoint(localPoint(event), currentCamera());
-		place(id, { x: point.x - CARD_WIDTH / 2, y: point.y - CARD_HEIGHT / 2 });
+		place(id, point);
 	};
 	const onRemoveCard = (id: string, element: HTMLElement) => {
 		if (geometryReadonly || !state.positions[id] || !canUpdateLinks(readonly, objects.get(id))) return;

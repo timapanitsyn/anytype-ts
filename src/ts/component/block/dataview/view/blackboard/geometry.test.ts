@@ -1,5 +1,5 @@
-﻿import { describe, expect, it } from 'vitest';
-import { availableCard, autoRoute, edgeCurve, fitCamera, gridInterval, magneticTarget, MIN_CARD_HEIGHT, MIN_WIDTH, moveCards, overlaps, resizeCard, viewport, worldPoint, zoomAt } from './geometry';
+import { describe, expect, it } from 'vitest';
+import { availableCard, autoRoute, edgeCurve, fitCamera, gridInterval, magneticTarget, MIN_CARD_HEIGHT, MIN_WIDTH, moveCards, newBlackboardCardSize, overlaps, resizeCard, viewport, worldPoint, zoomAt } from './geometry';
 
 describe('Blackboard canvas geometry', () => {
 	it('keeps the cursor world point fixed during zoom', () => {
@@ -77,6 +77,16 @@ describe('Blackboard canvas geometry', () => {
 		expect(overlaps(b, area)).toBe(false);
 		expect(overlaps(edgeCurve(a, b, autoRoute(a, b)).bounds, area)).toBe(true);
 		expect(magneticTarget({ a, b }, 'a', { x: 805, y: 155 }, 18)).toEqual({ id: 'b', side: 'left' });
+	});
+
+	it('sizes newly placed cards for the title and up to four full property rows', () => {
+		const titleOnly = newBlackboardCardSize(0, 20);
+		expect(titleOnly).toEqual({ width: 220, height: 60 });
+		expect(newBlackboardCardSize(1, 20).height).toBe(80);
+		const withProperties = newBlackboardCardSize(4, 20);
+		expect(withProperties).toEqual({ width: 220, height: 160 });
+		expect(newBlackboardCardSize(20, 20)).toEqual(withProperties);
+		expect(availableCard({}, { x: 0, y: 0 }, 1, 20, titleOnly)).toEqual({ x: 0, y: 0, ...titleOnly });
 	});
 
 	it('places outside existing resized cards even for zero columns and dense positions', () => {
