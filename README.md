@@ -27,7 +27,17 @@ Open a query or collection and select **Settings → Layout → Blackboard**. Dr
 - **Kanban** supports grouping by a linked project, assignee, status, or tag. Card color can follow a different property from the grouping.
 - **Weekly calendar** supports grouped rows, a pinned **No date** lane, collapsible weekends, and moving multiple selected cards together.
 
-[Kanban and calendar screenshots](https://github.com/timapanitsyn/anytype-ts/releases/tag/v0.58.0%2Btimapanitsyn.kanban-calendar.12.2#screenshots)
+### Kanban
+
+![Kanban grouped by project with cards colored by status](https://github.com/timapanitsyn/anytype-ts/releases/download/v0.58.0%2Btimapanitsyn.kanban-calendar.12.2/kanban-projects-detail-light.png)
+
+### Weekly calendar in dark mode
+
+![Weekly calendar in dark mode with a pinned No date lane](https://github.com/timapanitsyn/anytype-ts/releases/download/v0.58.0%2Btimapanitsyn.kanban-calendar.12.2/week-no-date-dark.png)
+
+*Screenshots from the Windows 12.2 preview with sample data.*
+
+[More Kanban and calendar screenshots in the release](https://github.com/timapanitsyn/anytype-ts/releases/tag/v0.58.0%2Btimapanitsyn.kanban-calendar.12.2#screenshots)
 
 ## Discussions
 
