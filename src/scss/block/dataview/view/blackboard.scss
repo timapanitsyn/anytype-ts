@@ -1,9 +1,14 @@
+$blackboard-frame-border: 1px;
+$blackboard-overlay-inset: 12px;
+$blackboard-overlay-radius: 12px;
+
 .blackboardDrawer { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
 .blackboardDrawer {
 	.blackboardDrawerPanel {
-		position: absolute; top: 12px; bottom: 12px; left: 12px; width: min(280px, calc(100% - 24px));
+		position: absolute; top: $blackboard-overlay-inset; bottom: $blackboard-overlay-inset; left: $blackboard-overlay-inset;
+		width: min(280px, calc(100% - #{2 * $blackboard-overlay-inset}));
 		display: flex; flex-direction: column; background: var(--color-bg-primary); color: var(--color-text-primary);
-		border: 1px solid var(--color-shape-secondary); border-radius: 12px; box-shadow: 0px 4px 16px rgba(0, 0, 0, 0.12);
+		border: 1px solid var(--color-shape-secondary); border-radius: $blackboard-overlay-radius; box-shadow: 0px 4px 16px rgba(0, 0, 0, 0.12);
 		transform: translateX(calc(-100% - 16px)); visibility: hidden; transition: transform 180ms ease, visibility 180ms;
 		overflow: hidden;
 	}
@@ -48,8 +53,8 @@
 .blocks .block.blockDataview {
 	.viewContent.viewBlackboard { position: relative; height: 100%; }
 	.blackboardHost {
-		position: relative; width: 100%; height: 100%; border: 1px solid var(--color-shape-secondary);
-		border-radius: 16px; overflow: hidden; background: var(--color-bg-primary);
+		position: relative; width: 100%; height: 100%; border: $blackboard-frame-border solid var(--color-shape-secondary);
+		border-radius: $blackboard-overlay-radius + $blackboard-overlay-inset + $blackboard-frame-border; overflow: hidden; background: var(--color-bg-primary);
 		container-type: inline-size;
 	}
 	.blackboardCanvas {
@@ -94,9 +99,9 @@
 	.blackboardPort[data-side='bottom'] { left: 50%; top: 100%; }
 	.blackboardSelection { position: absolute; pointer-events: none; border: 1px solid var(--color-control-accent); background: var(--color-shape-highlight-light); }
 	.blackboardControls {
-		position: absolute; z-index: 5; bottom: 12px; right: 12px;
+		position: absolute; z-index: 5; bottom: $blackboard-overlay-inset; right: $blackboard-overlay-inset;
 		max-width: calc(100% - 40px); display: flex; align-items: center; gap: 4px; padding: 4px;
-		border: 1px solid var(--color-shape-secondary); border-radius: 12px; background: var(--color-bg-primary);
+		border: 1px solid var(--color-shape-secondary); border-radius: $blackboard-overlay-radius; background: var(--color-bg-primary);
 		box-shadow: 0 4px 10px rgba(0,0,0,.1); white-space: nowrap;
 	}
 	.blackboardDrawer.isOpen + .blackboardControls { max-width: calc(100% - 328px); }
